@@ -74,7 +74,4 @@ export class OAuthConfigDto {
   @ValidateNested()
   @Type(() => OAuthProviderDetailDto)
   x?: OAuthProviderDetailDto;
-
-  /** 동적/커스텀 OAuth 프로바이더 확장 지원 */
-  [key: string]: OAuthProviderDetailDto | undefined;
 }

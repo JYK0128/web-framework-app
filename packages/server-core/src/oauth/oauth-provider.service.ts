@@ -9,6 +9,7 @@ import { KvStore } from '#kv-store/kv-store.service';
 
 import type { OAuthIdentity, OAuthProtocolCompletion, OAuthProviderConfig, PublicOAuthProvider } from './oauth-provider.config';
 import { OAUTH_PROVIDER_OPTIONS, type OAuthProviderModuleOptions } from './oauth-provider.interface';
+import { getOAuthProviderStrategy, isOAuthProviderId } from './oauth-provider.registry';
 import { getOAuthProviderConfigurationIssues } from './oauth-provider-validation';
 
 interface OAuthStateRecord {
@@ -30,7 +31,7 @@ export class OAuthProviderService {
 
   listProviders(providers: Record<string, OAuthProviderConfig>, allowHttp: boolean): PublicOAuthProvider[] {
     return Object.entries(providers)
-      .filter(([, config]) => this.isUsable(config, allowHttp))
+      .filter(([providerId, config]) => isOAuthProviderId(providerId) && this.isUsable(config, allowHttp))
       .map(([id, config]) => ({
         id,
         name: config.name?.trim() || id,
@@ -100,7 +101,8 @@ export class OAuthProviderService {
       redirect_uri: stateRecord.callbackUrl,
       code_verifier: stateRecord.codeVerifier,
     });
-    if (providerId === 'naver') tokenBody.set('state', state);
+    const strategy = getOAuthProviderStrategy(providerId);
+    if (strategy?.includeStateInTokenRequest) tokenBody.set('state', state);
     const tokenHeaders: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' };
     if (provider.tokenAuthMethod === 'client_secret_basic') {
       const encodedCredentials = `${formUrlEncode(provider.clientId!)}:${formUrlEncode(clientSecret)}`;
@@ -164,7 +166,7 @@ export class OAuthProviderService {
   }
 
   private getProvider(providerId: string, providers: Record<string, OAuthProviderConfig>): OAuthProviderConfig {
-    if (!/^[a-z0-9_-]{1,64}$/u.test(providerId)) throw new ApplicationError({ code: 'OAUTH_PROVIDER_UNAVAILABLE', status: HttpStatus.NOT_FOUND });
+    if (!/^[a-z0-9_-]{1,64}$/u.test(providerId) || !isOAuthProviderId(providerId)) throw new ApplicationError({ code: 'OAUTH_PROVIDER_UNAVAILABLE', status: HttpStatus.NOT_FOUND });
     return providers[providerId] ?? {};
   }
 
@@ -190,51 +192,12 @@ function oauthStateKey(namespace: string, hash: string): string {
   return `${namespace}:auth_oauth_state:${hash}`;
 }
 
-function valueAtPath(value: unknown, path: string): unknown {
-  return path.split('.').reduce<unknown>((current, key) => {
-    if (!current || typeof current !== 'object') return undefined;
-    return (current as Record<string, unknown>)[key];
-  }, value);
-}
-
-function firstString(value: unknown, paths: string[]): string {
-  for (const path of paths) {
-    const candidate = valueAtPath(value, path);
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-    if (typeof candidate === 'number' && Number.isSafeInteger(candidate)) return String(candidate);
-  }
-  return '';
-}
-
 function formUrlEncode(value: string): string {
   return new URLSearchParams({ value }).toString().slice('value='.length);
 }
 
-function normalizeOAuthIdentity(payload: Record<string, unknown>, providerId: string, config: OAuthProviderConfig): OAuthIdentity {
-  const naverResponse = payload.response;
-  const nested = naverResponse && typeof naverResponse === 'object' ? naverResponse as Record<string, unknown> : payload;
-  const kakaoAccount = payload.kakao_account && typeof payload.kakao_account === 'object' ? payload.kakao_account as Record<string, unknown> : {};
-  const profile = payload.properties && typeof payload.properties === 'object' ? payload.properties as Record<string, unknown> : {};
-  const mappedEmail = config.emailPath ? firstString(payload, [config.emailPath]) : '';
-  const mappedId = config.userIdPath ? firstString(payload, [config.userIdPath]) : '';
-  const mappedName = config.namePath ? firstString(payload, [config.namePath]) : '';
-  const mappedVerification = config.emailVerifiedPath ? valueAtPath(payload, config.emailVerifiedPath) : undefined;
-  const email = mappedEmail || firstString(nested, ['email']) || firstString(kakaoAccount, ['email']) || firstString(payload, ['email']);
-  const mappedEmailVerified = mappedVerification === true
-    || (typeof mappedVerification === 'string' && ['true', 'yes', '1', 'verified'].includes(mappedVerification.toLowerCase()));
-  const verified = providerId === 'kakao'
-    ? kakaoAccount.is_email_valid === true && kakaoAccount.is_email_verified === true
-    : mappedEmailVerified
-      || nested.email_verified === true
-      || nested.verified_email === true
-      || (providerId === 'naver' && typeof naverResponse === 'object')
-      || payload.email_verified === true
-      || payload.verified_email === true;
-  const id = mappedId || firstString(nested, ['sub', 'id']) || firstString(payload, ['sub', 'id']);
-  const name = mappedName || firstString(nested, ['name', 'nickname'])
-    || firstString(payload, ['name', 'nickname'])
-    || firstString(profile, ['nickname'])
-    || email;
-  if (!id || !email || !verified) throw new ApplicationError({ code: 'OAUTH_IDENTITY_INCOMPLETE', status: HttpStatus.BAD_GATEWAY });
-  return { id, email, name, emailVerified: true };
+function normalizeOAuthIdentity(payload: Record<string, unknown>, providerId: string, config: OAuthProviderConfig) {
+  const strategy = getOAuthProviderStrategy(providerId);
+  if (!strategy) throw new ApplicationError({ code: 'OAUTH_PROVIDER_UNAVAILABLE', status: HttpStatus.NOT_FOUND });
+  return strategy.normalizeIdentity(payload, config);
 }

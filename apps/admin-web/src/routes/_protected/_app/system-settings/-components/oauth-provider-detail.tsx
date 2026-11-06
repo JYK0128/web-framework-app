@@ -1,5 +1,5 @@
 import { OAuthProviderIcon, SectionCard } from '@pkg/web-core/ui';
-import { Check, Copy, Globe, ListChecks, Shield, Trash2 } from 'lucide-react';
+import { Check, Copy, Globe, ListChecks, Shield } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -13,7 +13,6 @@ interface OAuthProviderDetailProps {
   form: OAuthFormInstance
   siteOrigin: string
   onSiteOriginChange: (siteOrigin: string) => void
-  onRemove?: () => void
 }
 
 export function OAuthProviderDetail({
@@ -21,7 +20,6 @@ export function OAuthProviderDetail({
   form,
   siteOrigin,
   onSiteOriginChange,
-  onRemove,
 }: OAuthProviderDetailProps) {
   const [copiedCallback, setCopiedCallback] = useState(false);
   const [copiedOrigin, setCopiedOrigin] = useState(false);
@@ -229,22 +227,6 @@ export function OAuthProviderDetail({
                     </form.AppField>
                   </div>
 
-                  {onRemove && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={onRemove}
-                      className="
-                        size-8 text-muted-foreground
-                        hover:text-destructive
-                        cursor-pointer ml-1
-                      "
-                      title="서비스 제거"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  )}
                 </div>
               </SectionCard.Actions>
 

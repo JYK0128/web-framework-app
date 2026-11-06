@@ -19,6 +19,31 @@ export interface OAuthProviderMeta {
   issuer?: string
 }
 
+export const OAUTH_PROVIDER_DEFINITIONS = [
+  {
+    id: 'google',
+    name: 'Google',
+  },
+  {
+    id: 'kakao',
+    name: 'Kakao',
+  },
+  {
+    id: 'naver',
+    name: 'Naver',
+  },
+  { id: 'github', name: 'GitHub' },
+  { id: 'apple', name: 'Apple' },
+  { id: 'microsoft', name: 'Microsoft' },
+  { id: 'discord', name: 'Discord' },
+  { id: 'line', name: 'LINE' },
+  { id: 'facebook', name: 'Facebook' },
+  { id: 'instagram', name: 'Instagram' },
+  { id: 'x', name: 'X (Twitter)' },
+] as const;
+
+export type SupportedOAuthProviderId = (typeof OAUTH_PROVIDER_DEFINITIONS)[number]['id'];
+
 export function hasOAuthProviderConnectionFields(config: {
   clientId?: string
   authorizeUrl?: string

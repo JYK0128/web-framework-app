@@ -5,7 +5,7 @@ import { AppEntityManager } from '@pkg/server-core/core/persistence';
 import { StorageService } from '@pkg/server-core/file-storage';
 import { KvStore } from '@pkg/server-core/kv-store';
 import { type NotificationConfigDto } from '@pkg/server-core/notification/dto';
-import { assertEnabledOAuthProvidersAreConfigured } from '@pkg/server-core/oauth';
+import { assertEnabledOAuthProvidersAreConfigured, isOAuthProviderId } from '@pkg/server-core/oauth';
 import { ApplicationError, TimeUtil, z } from '@pkg/shared/common';
 import { ServiceSystemConfigCode } from '@pkg/shared/constants';
 import { decrypt, encrypt, isEncrypted } from '@pkg/shared/server';
@@ -243,6 +243,11 @@ export class SystemConfigService implements OnModuleInit {
   private withPreservedOAuthSecrets(current: unknown, incoming: unknown): unknown {
     const currentValue = isPlainObject(current) ? current as Record<string, unknown> : {};
     const incomingValue = isPlainObject(incoming) ? cloneDeep(incoming) as Record<string, unknown> : {};
+    const unsupportedProviderIds = Object.keys(incomingValue).filter((providerId) => !isOAuthProviderId(providerId));
+    if (unsupportedProviderIds.length > 0) {
+      throw new ApplicationError({ code: 'SYSTEM_CONFIG_INVALID', status: HttpStatus.BAD_REQUEST, details: { unsupportedOAuthProviders: unsupportedProviderIds } });
+    }
+    const mergedValue = { ...currentValue, ...incomingValue };
     for (const [providerId, provider] of Object.entries(incomingValue)) {
       if (!isPlainObject(provider)) continue;
       const providerConfig = provider as Record<string, unknown>;
@@ -252,7 +257,7 @@ export class SystemConfigService implements OnModuleInit {
       if (typeof incomingSecret !== 'string' || incomingSecret.length > 0 || typeof currentSecret !== 'string' || currentSecret.length === 0) continue;
       providerConfig.clientSecret = isEncrypted(currentSecret) ? decrypt(currentSecret, env.OAUTH_ENCRYPTION_KEY) : currentSecret;
     }
-    return incomingValue;
+    return mergedValue;
   }
 
   private parseUpdates(input: unknown): ParsedSystemConfigUpdates {

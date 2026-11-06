@@ -1,3 +1,4 @@
+import { isOAuthProviderId } from '@pkg/server-core/oauth';
 import { validateSync, ValidatorConstraint, type ValidatorConstraintInterface } from 'class-validator';
 
 import { OAuthProviderDetailDto } from '~/modules/system-config/oauth/oauth-provider-detail.dto';
@@ -6,7 +7,8 @@ import { OAuthProviderDetailDto } from '~/modules/system-config/oauth/oauth-prov
 export class OAuthConfigValidator implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-    return Object.values(value).every((provider: unknown) => {
+    return Object.entries(value).every(([providerId, provider]) => {
+      if (!isOAuthProviderId(providerId)) return false;
       if (typeof provider !== 'object' || provider === null || Array.isArray(provider)) return false;
       return validateSync(OAuthProviderDetailDto.parse(provider), {
         whitelist: true,

@@ -1,17 +1,16 @@
 import { ApplicationError } from '@pkg/shared/common';
-import { FormLayout, OAuthProviderIcon, openModal, SectionCard, useAppForm } from '@pkg/web-core/ui';
+import { FormLayout, OAuthProviderIcon, SectionCard, useAppForm } from '@pkg/web-core/ui';
 import { useMutation } from '@tanstack/react-query';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { systemConfigControllerCreateOAuthIconPresignedUrlV1 } from '~/.generated/api/endpoints/system-configs/system-configs';
 import type { OAuthConfigDto, OAuthProviderDetailDto } from '~/.generated/api/model';
-import { Badge, Button, Input } from '~/.generated/shadcn/components/ui';
+import { Badge, Input } from '~/.generated/shadcn/components/ui';
 import { getI18n } from '~/i18n/i18n';
 
-import { hasOAuthProviderConnectionFields, type OAuthProviderMeta } from './oauth-provider.types';
-import { OAuthProviderAddDialog } from './oauth-provider-add-dialog';
+import { hasOAuthProviderConnectionFields, OAUTH_PROVIDER_DEFINITIONS, type OAuthProviderMeta, type SupportedOAuthProviderId } from './oauth-provider.types';
 import { OAuthProviderDetail } from './oauth-provider-detail';
 
 type OAuthProviderConfig = OAuthProviderDetailDto & Pick<OAuthProviderMeta, 'userIdPath' | 'emailPath' | 'namePath' | 'emailVerifiedPath' | 'tokenAuthMethod' | 'idTokenOnly' | 'jwksUrl' | 'issuer'> & { iconUrl?: string };
@@ -26,6 +25,7 @@ const defaultFieldMappings: Record<string, Pick<OAuthFormProvider, 'userIdPath' 
   naver: { userIdPath: 'response.id', emailPath: 'response.email', namePath: 'response.name', emailVerifiedPath: '' },
 };
 const emptyFieldMapping = { userIdPath: '', emailPath: '', namePath: '', emailVerifiedPath: '' };
+const SUPPORTED_PROVIDER_IDS = OAUTH_PROVIDER_DEFINITIONS.map(({ id }) => id);
 
 export type OAuthMap = Record<string, OAuthProviderConfig | undefined>;
 
@@ -54,15 +54,7 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
     return Object.fromEntries(entries);
   }, [oauth]);
 
-  // 1. 등록된 프로바이더 목록 키 관리
-  const initialKeys = useMemo(() => {
-    return Object.entries(oauthMap)
-      .filter(([_, val]) => val && (val.clientId || val.enabled || val.clientSecret || val.authorizeUrl || val.tokenUrl || val.userInfoUrl || val.iconUrl))
-      .map(([k]) => k);
-  }, [oauthMap]);
-
-  const [registeredKeys, setRegisteredKeys] = useState<string[]>(initialKeys);
-  const [selectedProviderId, setSelectedProviderId] = useState<string>(() => initialKeys[0] ?? '');
+  const [selectedProviderId, setSelectedProviderId] = useState<string>(SUPPORTED_PROVIDER_IDS[0] ?? '');
   const [siteOrigin, setSiteOrigin] = useState('');
   const pendingIconUrlsRef = useRef<Record<string, string>>({});
 
@@ -73,32 +65,32 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
   const defaultValues = useMemo(() => {
     const values: Record<string, OAuthFormProvider> = {};
 
-    for (const [key, val] of Object.entries(oauthMap)) {
-      if (val) {
-        const defaultMapping = defaultFieldMappings[key] ?? emptyFieldMapping;
-        values[key] = {
-          enabled: val.enabled,
-          name: val.name ?? '',
-          clientId: val.clientId ?? '',
-          clientSecret: '',
-          authorizeUrl: val.authorizeUrl ?? '',
-          tokenUrl: val.tokenUrl ?? '',
-          userInfoUrl: val.userInfoUrl ?? '',
-          tokenAuthMethod: val.tokenAuthMethod ?? 'client_secret_post',
-          idTokenOnly: val.idTokenOnly ?? false,
-          jwksUrl: val.jwksUrl ?? '',
-          issuer: val.issuer ?? '',
-          userIdPath: val.userIdPath ?? defaultMapping.userIdPath,
-          emailPath: val.emailPath ?? defaultMapping.emailPath,
-          namePath: val.namePath ?? defaultMapping.namePath,
-          emailVerifiedPath: val.emailVerifiedPath ?? defaultMapping.emailVerifiedPath,
-          scope: val.scope ?? '',
-          iconUrl: val.iconUrl,
-          brandColor: val.brandColor ?? '#ffffff',
-          brandTextColor: val.brandTextColor ?? '#000000',
-          iconFiles: [],
-        };
-      }
+    for (const provider of OAUTH_PROVIDER_DEFINITIONS) {
+      const key = provider.id;
+      const val = oauthMap[key];
+      const defaultMapping = defaultFieldMappings[key] ?? emptyFieldMapping;
+      values[key] = {
+        enabled: val?.enabled ?? false,
+        name: val?.name ?? provider.name,
+        clientId: val?.clientId ?? '',
+        clientSecret: '',
+        authorizeUrl: val?.authorizeUrl ?? '',
+        tokenUrl: val?.tokenUrl ?? '',
+        userInfoUrl: val?.userInfoUrl ?? '',
+        tokenAuthMethod: val?.tokenAuthMethod ?? 'client_secret_post',
+        idTokenOnly: val?.idTokenOnly ?? false,
+        jwksUrl: val?.jwksUrl ?? '',
+        issuer: val?.issuer ?? '',
+        userIdPath: val?.userIdPath ?? defaultMapping.userIdPath,
+        emailPath: val?.emailPath ?? defaultMapping.emailPath,
+        namePath: val?.namePath ?? defaultMapping.namePath,
+        emailVerifiedPath: val?.emailVerifiedPath ?? defaultMapping.emailVerifiedPath,
+        scope: val?.scope ?? '',
+        iconUrl: val?.iconUrl,
+        brandColor: val?.brandColor ?? '#ffffff',
+        brandTextColor: val?.brandTextColor ?? '#000000',
+        iconFiles: [],
+      };
     }
 
     return values;
@@ -132,8 +124,7 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
 
   useImperativeHandle(ref, () => ({
     submitData: async () => {
-      const providerListChanged = registeredKeys.length !== initialKeys.length || registeredKeys.some((key, index) => key !== initialKeys[index]);
-      if (!oauthForm.state.isDirty && !providerListChanged) return undefined;
+      if (!oauthForm.state.isDirty) return undefined;
       const isValid = await oauthForm.validateAllFields('submit');
       if (!isValid) {
         return null;
@@ -141,7 +132,7 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
       const allValues = oauthForm.state.values;
       const filtered: Record<string, OAuthProviderConfig> = {};
       try {
-        for (const key of registeredKeys) {
+        for (const key of SUPPORTED_PROVIDER_IDS) {
           const values = allValues[key];
           if (!values) continue;
 
@@ -172,61 +163,16 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
   }));
 
   // 프로바이더 메타 정보 조회 (oauthMap 기반으로 안전하게 캐싱)
-  const resolveMeta = useCallback((key: string): OAuthProviderMeta => {
+  const resolveMeta = useCallback((key: SupportedOAuthProviderId): OAuthProviderMeta => {
     const existing = oauthMap[key];
-    return { id: key, name: existing?.name ?? '', iconUrl: existing?.iconUrl, brandColor: existing?.brandColor, brandTextColor: existing?.brandTextColor, defaultScope: existing?.scope };
+    const definition = OAUTH_PROVIDER_DEFINITIONS.find((provider) => provider.id === key)!;
+    return { ...definition, id: key, name: existing?.name || definition.name, iconUrl: existing?.iconUrl, brandColor: existing?.brandColor, brandTextColor: existing?.brandTextColor, defaultScope: existing?.scope };
   }, [oauthMap]);
-
-  // 서비스 추가 다이얼로그 열기
-  const handleOpenAdd = async () => {
-    const meta = await openModal(
-      OAuthProviderAddDialog,
-      { registeredKeys },
-    );
-    if (!meta) return;
-
-    setRegisteredKeys((prev) => [...prev, meta.id]);
-    oauthForm.setFieldValue(meta.id, {
-      enabled: false,
-      name: meta.name,
-      clientId: '',
-      clientSecret: '',
-      authorizeUrl: meta.authorizeUrl || '',
-      tokenUrl: meta.tokenUrl || '',
-      userInfoUrl: meta.userInfoUrl || '',
-      tokenAuthMethod: 'client_secret_post',
-      idTokenOnly: false,
-      jwksUrl: '',
-      issuer: '',
-      userIdPath: '',
-      emailPath: '',
-      namePath: '',
-      emailVerifiedPath: '',
-      scope: meta.defaultScope || '',
-      iconUrl: meta.iconUrl || '',
-      brandColor: meta.brandColor || '#ffffff',
-      brandTextColor: meta.brandTextColor || '#000000',
-      iconFiles: meta.iconFiles || [],
-    });
-    setSelectedProviderId(meta.id);
-    toast.success(`${meta.name} ${'추가'}`);
-  };
-
-  // 커스텀 프로바이더 제거
-  const handleRemoveProvider = (key: string) => {
-    oauthForm.setFieldValue(`${key}.enabled`, false);
-    setRegisteredKeys((prev) => prev.filter((k) => k !== key));
-    if (selectedProviderId === key) {
-      const remaining = registeredKeys.filter((k) => k !== key);
-      setSelectedProviderId(remaining[0] ?? '');
-    }
-    toast.success('서비스 제거');
-  };
 
   // 필터링 및 검색 적용된 메타 목록
   const filteredMetas = useMemo(() => {
-    return registeredKeys
-      .map(resolveMeta)
+    return OAUTH_PROVIDER_DEFINITIONS
+      .map(({ id }) => resolveMeta(id))
       .filter((meta) => {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
@@ -235,15 +181,15 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
         const localizedName = meta.name.toLowerCase();
         return matchId || matchName || localizedName.includes(q);
       });
-  }, [registeredKeys, searchQuery, resolveMeta]);
+  }, [searchQuery, resolveMeta]);
 
   // 현재 선택된 프로바이더 메타
   const selectedMeta = useMemo(() => {
     const found = filteredMetas.find((m) => m.id === selectedProviderId);
     if (found) return found;
 
-    return filteredMetas[0] ?? (registeredKeys.length > 0 ? resolveMeta(registeredKeys[0]) : null);
-  }, [filteredMetas, selectedProviderId, registeredKeys, resolveMeta]);
+    return filteredMetas[0] ?? resolveMeta(SUPPORTED_PROVIDER_IDS[0] ?? 'google');
+  }, [filteredMetas, selectedProviderId, resolveMeta]);
 
   return (
     <oauthForm.AppForm>
@@ -270,21 +216,8 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
               className="lg:h-full lg:overflow-hidden"
               textSize="sm"
               title="소셜 로그인 (OAuth) 설정"
-              description={`등록된 서비스 ${registeredKeys.length}개`}
+              description={`지원 제공사 ${OAUTH_PROVIDER_DEFINITIONS.length}개`}
             >
-              <SectionCard.Actions>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void handleOpenAdd()}
-                  className="gap-1 cursor-pointer"
-                >
-                  <Plus className="size-3.5" />
-                  <span>서비스 추가</span>
-                </Button>
-              </SectionCard.Actions>
-
               <SectionCard.Content className="
                 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0
               "
@@ -431,25 +364,6 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
                                       : '비활성화'}
                                   </Badge>
 
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleRemoveProvider(meta.id);
-                                    }}
-                                    title="서비스 제거"
-                                    className="
-                                      text-destructive/80
-                                      hover:text-destructive
-                                      hover:bg-destructive/10
-                                      opacity-80
-                                      group-hover:opacity-100
-                                    "
-                                  >
-                                    <Trash2 className="size-3.5" />
-                                  </Button>
                                 </div>
                               </div>
                             );
@@ -481,7 +395,6 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
                 form={oauthForm}
                 siteOrigin={siteOrigin}
                 onSiteOriginChange={setSiteOrigin}
-                onRemove={() => handleRemoveProvider(selectedMeta.id)}
               />
             )
             : (
@@ -502,7 +415,7 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
                   일치하는 OAuth 서비스가 없습니다.
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                  검색어를 변경하거나 상단의 '서비스 추가' 버튼을 눌러 새 서비스를 등록하세요.
+                  검색어를 변경해 지원 제공사를 찾아보세요.
                 </p>
               </div>
             )}
