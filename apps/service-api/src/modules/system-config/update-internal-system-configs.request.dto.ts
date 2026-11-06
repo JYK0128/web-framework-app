@@ -29,4 +29,9 @@ export class UpdateInternalSystemConfigsRequestDto {
   @IsOptional()
   @IsObject()
   oauth?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  faqAi?: Record<string, unknown>;
 }

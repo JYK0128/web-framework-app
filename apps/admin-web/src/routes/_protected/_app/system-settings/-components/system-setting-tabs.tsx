@@ -1,8 +1,8 @@
-import { Bell, BellRing, KeyRound } from 'lucide-react';
+import { Bell, BellRing, Bot, KeyRound } from 'lucide-react';
 
 import { Tabs, TabsList, TabsTrigger } from '~/.generated/shadcn/components/ui';
 
-export type SystemSettingKey = 'notification' | 'oauth' | 'notifications';
+export type SystemSettingKey = 'notification' | 'oauth' | 'notifications' | 'faqAi';
 
 export function SystemSettingTabs({ activeTab, setActiveTab }: { activeTab: SystemSettingKey, setActiveTab: (tab: SystemSettingKey) => void }) {
   return (
@@ -28,6 +28,13 @@ export function SystemSettingTabs({ activeTab, setActiveTab }: { activeTab: Syst
         >
           <KeyRound className="size-4 shrink-0" />
           <span>소셜 로그인</span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="faqAi"
+          className="flex items-center gap-2 cursor-pointer"
+        >
+          <Bot className="size-4 shrink-0" />
+          <span>챗봇</span>
         </TabsTrigger>
         <TabsTrigger
           value="notifications"

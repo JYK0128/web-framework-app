@@ -10,6 +10,7 @@ import { useAuthControllerLogoutV1 } from '~/.generated/api/endpoints/auth/auth'
 import type { MeResponse } from '~/.generated/api/model';
 import { browserEnv } from '~/lib/browser-env';
 
+import { FaqChatWidget } from './-components/faq-chat-widget';
 import { ServiceNotifications } from './-components/service-notifications';
 
 const adminWebUrl = browserEnv.adminWebUrl;
@@ -72,6 +73,7 @@ function ServiceAppLayout({ children, user }: { children: ReactNode, user: MeRes
 
   return (
     <AppLayoutParts.Root className="flex-col">
+      <FaqChatWidget />
       <AppLayoutParts.Main>
         <AppLayoutParts.Header className="
           relative z-50 shrink-0 bg-background/95 backdrop-blur-sm

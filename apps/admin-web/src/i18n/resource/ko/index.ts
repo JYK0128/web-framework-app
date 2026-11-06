@@ -26,7 +26,7 @@ export default {
       events: '이벤트 관리',
       roles: '역할 관리',
       operators: '운영자 관리',
-      terms: '약관 관리',
+      terms: '운영 서약서 관리',
       logs: '로그 관리',
       serviceSettings: '서비스 설정',
       systemSettings: '시스템 설정',

@@ -15,4 +15,5 @@ export class UpdateSystemConfigRequestDto extends BaseDto {
   @ApiPropertyOptional({ type: NotificationConfigDto }) @IsOptional() @ValidateNested() @Type(() => NotificationConfigDto) notification?: NotificationConfigDto;
   @ApiPropertyOptional({ type: OAuthConfigDto }) @IsOptional() @IsObject() @Validate(OAuthConfigValidator) oauth?: OAuthConfigDto;
   @ApiPropertyOptional({ type: UpdateAdminEmailConfigRequestDto }) @IsOptional() @ValidateNested() @Type(() => UpdateAdminEmailConfigRequestDto) adminEmail?: UpdateAdminEmailConfigRequestDto;
+  @ApiPropertyOptional({ type: Object }) @IsOptional() @IsObject() faqAi?: Record<string, unknown>;
 }

@@ -9,6 +9,7 @@ export const SECRET_KEY_PURPOSE = {
   notificationMessengerEncryption: 'apps/notification/messenger-encryption/v1',
   notificationSmsEncryption: 'apps/notification/sms-encryption/v1',
   notificationPushEncryption: 'apps/notification/push-encryption/v1',
+  faqAiEncryption: 'apps/faq/ai-provider-encryption/v1',
   piiEncryption: 'apps/pii/encryption/v1',
   piiSearchHmac: 'apps/pii/search-hmac/v1',
 } as const;

@@ -24,6 +24,7 @@ export class GetSystemConfigHandler implements IQueryHandler<GetSystemConfigQuer
       oauth: config.oauth,
       webhook: AdminWebhookConfigResponseDto.parse(systemConfig.webhook),
       adminEmail: AdminEmailConfigResponseDto.parseValue(systemConfig.adminEmail),
+      faqAi: config.faqAi,
     });
   }
 }

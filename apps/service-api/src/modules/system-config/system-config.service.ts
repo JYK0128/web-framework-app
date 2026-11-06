@@ -24,7 +24,8 @@ import { ServiceContext, ServiceContextSnapshotSchema } from '~/modules/system-c
 import { SystemContext, SystemContextSnapshotSchema } from '~/modules/system-config/system.context';
 import { SERVICE_CONTEXT_REDIS_KEY, SERVICE_SYSTEM_CONTEXT_REDIS_KEY } from '~/modules/system-config/system-config.constants';
 
-const CONFIG_CODES = Object.values(ServiceSystemConfigCode);
+const FAQ_AI_CODE = 'faqAi' as const;
+const CONFIG_CODES = [...Object.values(ServiceSystemConfigCode), FAQ_AI_CODE];
 const SERVICE_CONTEXT_CODES = [
   ServiceSystemConfigCode.OPERATION,
   ServiceSystemConfigCode.MAINTENANCE,
@@ -81,7 +82,12 @@ export class SystemConfigService implements OnModuleInit {
 
   async getResponse(): Promise<Record<string, unknown>> {
     const configs = await this.em.find(SystemConfig, { code: { $in: CONFIG_CODES } }, { filters: false, orderBy: { code: 'asc' } });
-    return Object.fromEntries(configs.map((config) => [config.code, this.toPublicValue(config.code, config.value)]));
+    return Object.fromEntries(configs.map((config) => [config.code, config.code === FAQ_AI_CODE ? this.toPublicFaqAiValue(config.value) : this.toPublicValue(config.code, config.value)]));
+  }
+
+  async getFaqAiConfig(): Promise<Record<string, unknown>> {
+    const config = await this.em.findOne(SystemConfig, { code: FAQ_AI_CODE }, { filters: false });
+    return config ? this.fromStoredFaqAiValue(config.value) : {};
   }
 
   async getNotificationConfigForTest(overrides: unknown): Promise<NotificationConfigDto> {
@@ -186,6 +192,7 @@ export class SystemConfigService implements OnModuleInit {
   private toStoredValue(code: SystemConfig['code'], value: unknown): unknown {
     if (!isPlainObject(value)) return value;
     const next = cloneDeep(value) as NotificationConfigValue;
+    if (code === FAQ_AI_CODE) return this.encryptFaqAiSecrets(next);
     if (code === ServiceSystemConfigCode.OAUTH) {
       for (const provider of Object.values(next)) {
         if (!isPlainObject(provider)) continue;
@@ -200,11 +207,39 @@ export class SystemConfigService implements OnModuleInit {
     return next;
   }
 
+  private encryptFaqAiSecrets(value: NotificationConfigValue): NotificationConfigValue {
+    for (const key of ['googleApiKey', 'openaiApiKey', 'anthropicApiKey']) {
+      const secret = value[key];
+      if (typeof secret === 'string' && secret.length > 0 && !isEncrypted(secret)) value[key] = encrypt(secret, env.FAQ_AI_ENCRYPTION_KEY);
+    }
+    return value;
+  }
+
   private fromStoredValue(code: SystemConfig['code'], value: unknown): unknown {
     if (code !== ServiceSystemConfigCode.NOTIFICATION || !isPlainObject(value)) return value;
     const next = cloneDeep(value) as NotificationConfigValue;
     transformNotificationSecrets(next, (secret, key) => isEncrypted(secret) ? decrypt(secret, key) : secret);
     return next;
+  }
+
+  private fromStoredFaqAiValue(value: unknown): Record<string, unknown> {
+    if (!isPlainObject(value)) return {};
+    const next = cloneDeep(value) as Record<string, unknown>;
+    for (const key of ['googleApiKey', 'openaiApiKey', 'anthropicApiKey']) {
+      const secret = next[key];
+      if (typeof secret === 'string' && secret.length > 0 && isEncrypted(secret)) next[key] = decrypt(secret, env.FAQ_AI_ENCRYPTION_KEY);
+    }
+    return next;
+  }
+
+  private toPublicFaqAiValue(value: unknown): Record<string, unknown> {
+    const stored: Record<string, unknown> = {};
+    if (isPlainObject(value)) Object.assign(stored, value);
+    const publicValue = cloneDeep(stored);
+    for (const key of ['googleApiKey', 'openaiApiKey', 'anthropicApiKey']) {
+      publicValue[key] = '';
+    }
+    return publicValue;
   }
 
   private toPublicValue(code: SystemConfig['code'], value: unknown): unknown {
@@ -311,6 +346,14 @@ export class SystemConfigService implements OnModuleInit {
   }
 
   private prepareConfigValue(code: SystemConfig['code'], current: unknown, incoming: unknown): unknown {
+    if (code === FAQ_AI_CODE) {
+      const previous = this.fromStoredFaqAiValue(current);
+      const next = isPlainObject(incoming) ? cloneDeep(incoming) as Record<string, unknown> : {};
+      for (const key of ['googleApiKey', 'openaiApiKey', 'anthropicApiKey']) {
+        if (next[key] === '') next[key] = previous[key] ?? '';
+      }
+      return next;
+    }
     if (code === ServiceSystemConfigCode.NOTIFICATION) {
       const next = this.withPreservedNotificationSecrets(current, incoming);
       assertEnabledNotificationProvidersAreConfigured(next);

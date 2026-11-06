@@ -155,6 +155,7 @@ Compose는 네 앱을 하나의 프로젝트로 관리한다. CI는 이미지 re
 - 이미지/런타임: 네 앱 모두 같은 commit의 독립 이미지이며 앱 ID와 full SHA를 이미지 및 배포 기록에서 확인할 수 있다.
 - 릴리스: 네 앱 이미지가 같은 commit SHA를 사용하고 하나의 Compose workflow로 함께 갱신된다.
 - 인프라 경계: apps 배포는 외부 Postgres, Redis 및 업로드 volume을 생성·삭제하지 않는다. Loki/Vector는 로그 수집 구성으로 앱 Compose에서 실행한다.
+- FAQ 임베딩: Service DB migration은 `vector` extension을 사용한다. 운영 PostgreSQL은 앱 배포 전에 PostgreSQL 17 호환 pgvector 이미지로 별도 전환해야 하며, 앱 CD가 외부 DB 이미지를 바꾸지 않는다. FAQ AI는 Service API의 LangChain 어댑터를 사용한다. 제공자, 모델 ID, API 키는 관리자 화면의 시스템 설정 > FAQ 챗봇에서 관리한다. API 키는 Service API DB에 저장할 때 암호화되고 조회 응답에는 키 대신 등록 여부만 포함한다. 키가 없으면 앱은 기동하지만 챗 API는 503을 반환하고 문자열 FAQ 검색으로 동작한다. 임베딩 제공자나 모델을 바꾸면 FAQ 임베딩을 다시 생성한다.
 - 배포 안전성: 이미지 pull/preflight/migration/readiness 실패는 성공 처리되지 않으며, 이전 SHA 네 이미지 조합으로 복구할 수 있다.
 - 보존: 기존 DB와 upload data가 유지되고, 배포 과정에 volume 삭제 명령이 없다.
 - 보안: private key/secret은 image와 log에 나타나지 않고, runtime에 앱별로 필요한 값만 제공된다.

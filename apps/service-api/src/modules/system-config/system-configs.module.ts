@@ -16,6 +16,6 @@ import { SystemConfigsController } from '~/modules/system-config/system-configs.
     SystemConfigService,
     { provide: APP_GUARD, useClass: SystemMaintenanceGuard },
   ],
-  exports: [ServiceContext, SystemContext],
+  exports: [ServiceContext, SystemContext, SystemConfigService],
 })
 export class SystemConfigsModule {}

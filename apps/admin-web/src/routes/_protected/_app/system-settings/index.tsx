@@ -13,6 +13,7 @@ import { SystemConfigControllerUpdateConfigsV1Response } from '~/.generated/api/
 import { Button, Skeleton } from '~/.generated/shadcn/components/ui';
 
 import { AdminEmailSettingsTab, type AdminEmailSettingsTabHandle } from './-components/admin-email-settings-tab';
+import { ChatbotSettingsTab, type ChatbotSettingsTabHandle } from './-components/chatbot-settings-tab';
 import { NotificationTab, type NotificationTabHandle } from './-components/notification-tab';
 import { OAuthTab, type OAuthTabHandle } from './-components/oauth-tab';
 import { PortoneIdentityTool } from './-components/portone-identity-tool';
@@ -22,7 +23,7 @@ import { WebhookTab, type WebhookTabHandle } from './-components/webhook-tab';
 
 const CONFIG_LABELS: Record<string, string> = { adminEmail: '관리자 이메일', webhook: '회사 메신저 웹훅', notification: '고객 노티피케이션', oauth: 'OAuth' };
 
-const SYSTEM_SETTING_TABS = ['notification', 'oauth', 'notifications'] as const;
+const SYSTEM_SETTING_TABS = ['notification', 'oauth', 'notifications', 'faqAi'] as const;
 
 export const Route = createFileRoute('/_protected/_app/system-settings/')({ component: SystemSettingsPage });
 
@@ -35,6 +36,7 @@ function SystemSettingsPage() {
   const oauthRef = useRef<OAuthTabHandle>(null);
   const webhookRef = useRef<WebhookTabHandle>(null);
   const adminEmailRef = useRef<AdminEmailSettingsTabHandle>(null);
+  const faqAiRef = useRef<ChatbotSettingsTabHandle>(null);
   const config = settingsQuery.data;
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [retryInput, setRetryInput] = useState<UpdateSystemSettingsRequestDto | null>(null);
@@ -66,18 +68,20 @@ function SystemSettingsPage() {
   const handleSave = async () => {
     if (retryInput) return saveConfigs(retryInput);
     if (!config) return;
-    const [notification, oauth, webhook, adminEmail] = await Promise.all([
+    const [notification, oauth, webhook, adminEmail, faqAi] = await Promise.all([
       notificationRef.current?.submitData(),
       oauthRef.current?.submitData(),
       webhookRef.current?.submitData(),
       adminEmailRef.current?.submitData(),
+      faqAiRef.current?.submitData(),
     ]);
     if (notification === null) return setActiveTab('notification');
     if (oauth === null) return setActiveTab('oauth');
     if (webhook === null) return setActiveTab('notifications');
     if (adminEmail === null) return setActiveTab('notifications');
+    if (faqAi === null) return setActiveTab('faqAi');
 
-    const payload: UpdateSystemSettingsRequestDto = {
+    const payload: UpdateSystemSettingsRequestDto & { faqAi?: Record<string, unknown> } = {
       ...(notification
         ? {
           notification: {
@@ -91,6 +95,7 @@ function SystemSettingsPage() {
       ...(oauth ? { oauth } : {}),
       ...(webhook ? { webhook } : {}),
       ...(adminEmail ? { adminEmail } : {}),
+      ...(faqAi ? { faqAi } : {}),
     };
     if (Object.keys(payload).length === 0) return;
 
@@ -173,6 +178,9 @@ function SystemSettingsPage() {
                       <WebhookTab key={`webhook-${settingsRevision}-${JSON.stringify(config.webhook)}`} ref={webhookRef} webhook={config.webhook} />
                       <AdminEmailSettingsTab key={`admin-email-${settingsRevision}-${JSON.stringify(config.adminEmail)}`} ref={adminEmailRef} adminEmail={config.adminEmail} />
                     </div>
+                  </div>
+                  <div className={cn(activeTab !== 'faqAi' && 'hidden')}>
+                    <ChatbotSettingsTab key={`faq-ai-${settingsRevision}-${JSON.stringify(config.faqAi)}`} ref={faqAiRef} settings={config.faqAi} />
                   </div>
                 </fieldset>
               </main>

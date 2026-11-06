@@ -231,7 +231,7 @@ function TermsManagementPage() {
   });
 
   return (
-    <PageSection icon="file-text" title="약관 관리" description="운영자 온보딩에 적용되는 약관 그룹과 버전을 관리합니다.">
+    <PageSection icon="file-text" title="운영 서약서 관리" description="운영자 온보딩에 적용되는 약관 그룹과 버전을 관리합니다.">
       <PageSection.Content>
         <SideMainLayout>
           <SideMainLayout.Side>

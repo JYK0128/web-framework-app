@@ -16,4 +16,5 @@ export class ServiceSystemConfigResponseDto extends BaseDto {
   @ApiProperty({ type: InquiryConfigDto }) @ValidateNested() @Type(() => InquiryConfigDto) inquiry!: InquiryConfigDto;
   @ApiProperty({ type: NotificationConfigDto }) @ValidateNested() @Type(() => NotificationConfigDto) notification!: NotificationConfigDto;
   @ApiProperty({ type: OAuthConfigDto }) @ValidateNested() @Type(() => OAuthConfigDto) oauth!: OAuthConfigDto;
+  @ApiProperty({ type: Object }) faqAi!: Record<string, unknown>;
 }

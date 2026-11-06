@@ -28,4 +28,7 @@ export class GetSystemConfigResponseDto extends BaseDto {
   @ValidateNested()
   @Type(() => AdminEmailConfigResponseDto)
   adminEmail!: AdminEmailConfigResponseDto;
+
+  @ApiProperty({ type: Object })
+  faqAi!: Record<string, unknown>;
 }
