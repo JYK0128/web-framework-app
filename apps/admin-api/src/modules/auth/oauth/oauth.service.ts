@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type IUserAuthService, type TokenPairResult, USER_AUTH_SERVICE } from '@pkg/server-core/auth';
 import { AppEntityManager } from '@pkg/server-core/core/persistence';
-import { type OAuthIdentity, type OAuthProviderConfig, OAuthProviderService, type PublicOAuthProvider } from '@pkg/server-core/oauth';
+import { filterOAuthProviderConfigs, type OAuthIdentity, type OAuthProviderConfig, OAuthProviderService, type PublicOAuthProvider } from '@pkg/server-core/oauth';
 import { ApplicationError } from '@pkg/shared/common';
 import { encrypt, hashWithSecret } from '@pkg/shared/server';
 
@@ -106,6 +106,6 @@ export class OAuthService {
   private async getProviderMap(): Promise<Record<string, OAuthProviderConfig>> {
     const { oauth } = await this.systemContext.getConfig();
     if (!oauth || typeof oauth !== 'object' || Array.isArray(oauth)) return {};
-    return oauth as Record<string, OAuthProviderConfig>;
+    return filterOAuthProviderConfigs(oauth as Record<string, OAuthProviderConfig>);
   }
 }

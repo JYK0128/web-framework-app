@@ -1,5 +1,5 @@
 export interface OAuthProviderMeta {
-  id: string
+  id: SupportedOAuthProviderId
   name: string
   defaultScope?: string
   iconUrl?: string
@@ -43,6 +43,10 @@ export const OAUTH_PROVIDER_DEFINITIONS = [
 ] as const;
 
 export type SupportedOAuthProviderId = (typeof OAUTH_PROVIDER_DEFINITIONS)[number]['id'];
+
+export function isSupportedOAuthProviderId(providerId: string): providerId is SupportedOAuthProviderId {
+  return OAUTH_PROVIDER_DEFINITIONS.some(({ id }) => id === providerId);
+}
 
 export function hasOAuthProviderConnectionFields(config: {
   clientId?: string

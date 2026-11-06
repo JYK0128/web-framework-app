@@ -1,5 +1,6 @@
 import type { EntityManager } from '@mikro-orm/core';
 import { Seeder } from '@mikro-orm/seeder';
+import { filterOAuthProviderConfigs } from '@pkg/server-core/oauth';
 import { ServiceSystemConfigCode } from '@pkg/shared/constants';
 import { merge } from 'lodash-es';
 
@@ -26,7 +27,8 @@ export class SystemConfigSeeder extends Seeder {
     for (const input of DEFAULT_CONFIGS) {
       const existing = await em.findOne(SystemConfig, { code: input.code }, { filters: false });
       if (existing) {
-        existing.value = merge({}, input.value, existing.value as Record<string, unknown>);
+        const merged = merge({}, input.value, existing.value as Record<string, unknown>);
+        existing.value = input.code === ServiceSystemConfigCode.OAUTH ? filterOAuthProviderConfigs(merged) : merged;
         continue;
       }
       em.persist(em.create(SystemConfig, input));

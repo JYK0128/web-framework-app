@@ -9,7 +9,7 @@ import { KvStore } from '#kv-store/kv-store.service';
 
 import type { OAuthIdentity, OAuthProtocolCompletion, OAuthProviderConfig, PublicOAuthProvider } from './oauth-provider.config';
 import { OAUTH_PROVIDER_OPTIONS, type OAuthProviderModuleOptions } from './oauth-provider.interface';
-import { getOAuthProviderStrategy, isOAuthProviderId } from './oauth-provider.registry';
+import { filterOAuthProviderConfigs, getOAuthProviderStrategy, isOAuthProviderId } from './oauth-provider.registry';
 import { getOAuthProviderConfigurationIssues } from './oauth-provider-validation';
 
 interface OAuthStateRecord {
@@ -30,8 +30,8 @@ export class OAuthProviderService {
   ) {}
 
   listProviders(providers: Record<string, OAuthProviderConfig>, allowHttp: boolean): PublicOAuthProvider[] {
-    return Object.entries(providers)
-      .filter(([providerId, config]) => isOAuthProviderId(providerId) && this.isUsable(config, allowHttp))
+    return Object.entries(filterOAuthProviderConfigs(providers))
+      .filter(([, config]) => this.isUsable(config, allowHttp))
       .map(([id, config]) => ({
         id,
         name: config.name?.trim() || id,

@@ -5,7 +5,7 @@ import { AppEntityManager } from '@pkg/server-core/core/persistence';
 import { StorageService } from '@pkg/server-core/file-storage';
 import { KvStore } from '@pkg/server-core/kv-store';
 import { type NotificationConfigDto } from '@pkg/server-core/notification/dto';
-import { assertEnabledOAuthProvidersAreConfigured, isOAuthProviderId } from '@pkg/server-core/oauth';
+import { assertEnabledOAuthProvidersAreConfigured, filterOAuthProviderConfigs, isOAuthProviderId } from '@pkg/server-core/oauth';
 import { ApplicationError, TimeUtil, z } from '@pkg/shared/common';
 import { ServiceSystemConfigCode } from '@pkg/shared/constants';
 import { decrypt, encrypt, isEncrypted } from '@pkg/shared/server';
@@ -174,7 +174,7 @@ export class SystemConfigService implements OnModuleInit {
     const oauth = values.get(ServiceSystemConfigCode.OAUTH);
     const result = SystemContextSnapshotSchema.safeParse({
       notification: isPlainObject(notification) ? notification : null,
-      oauth: isPlainObject(oauth) ? oauth : null,
+      oauth: isPlainObject(oauth) ? filterOAuthProviderConfigs(oauth as Record<string, unknown>) : null,
     });
     if (!result.success) {
       throw new ApplicationError({ code: 'SYSTEM_CONFIG_INVALID', status: HttpStatus.SERVICE_UNAVAILABLE, details: result.error.issues });
@@ -209,7 +209,7 @@ export class SystemConfigService implements OnModuleInit {
 
   private toPublicValue(code: SystemConfig['code'], value: unknown): unknown {
     if (code === ServiceSystemConfigCode.OAUTH && isPlainObject(value)) {
-      const publicValue = cloneDeep(value) as Record<string, unknown>;
+      const publicValue = cloneDeep(filterOAuthProviderConfigs(value as Record<string, unknown>)) as Record<string, unknown>;
       for (const provider of Object.values(publicValue)) {
         if (!isPlainObject(provider)) continue;
         const providerConfig = provider as Record<string, unknown>;
@@ -241,7 +241,7 @@ export class SystemConfigService implements OnModuleInit {
   }
 
   private withPreservedOAuthSecrets(current: unknown, incoming: unknown): unknown {
-    const currentValue = isPlainObject(current) ? current as Record<string, unknown> : {};
+    const currentValue = isPlainObject(current) ? filterOAuthProviderConfigs(current as Record<string, unknown>) as Record<string, unknown> : {};
     const incomingValue = isPlainObject(incoming) ? cloneDeep(incoming) as Record<string, unknown> : {};
     const unsupportedProviderIds = Object.keys(incomingValue).filter((providerId) => !isOAuthProviderId(providerId));
     if (unsupportedProviderIds.length > 0) {

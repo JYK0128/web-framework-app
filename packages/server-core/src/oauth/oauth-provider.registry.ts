@@ -58,6 +58,12 @@ export function isOAuthProviderId(providerId: string): providerId is OAuthProvid
   return OAUTH_PROVIDER_IDS.some((id) => id === providerId);
 }
 
+export function filterOAuthProviderConfigs<T>(providers: Record<string, T>): Partial<Record<OAuthProviderId, T>> {
+  return Object.fromEntries(
+    Object.entries(providers).filter(([providerId]) => isOAuthProviderId(providerId)),
+  );
+}
+
 export function getOAuthProviderStrategy(providerId: string): OAuthProviderStrategy | undefined {
   if (!isOAuthProviderId(providerId)) return undefined;
   return providerStrategies[providerId];

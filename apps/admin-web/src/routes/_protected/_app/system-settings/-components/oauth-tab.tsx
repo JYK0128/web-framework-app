@@ -10,7 +10,7 @@ import type { OAuthConfigDto, OAuthProviderDetailDto } from '~/.generated/api/mo
 import { Badge, Input } from '~/.generated/shadcn/components/ui';
 import { getI18n } from '~/i18n/i18n';
 
-import { hasOAuthProviderConnectionFields, OAUTH_PROVIDER_DEFINITIONS, type OAuthProviderMeta, type SupportedOAuthProviderId } from './oauth-provider.types';
+import { hasOAuthProviderConnectionFields, isSupportedOAuthProviderId, OAUTH_PROVIDER_DEFINITIONS, type OAuthProviderMeta, type SupportedOAuthProviderId } from './oauth-provider.types';
 import { OAuthProviderDetail } from './oauth-provider-detail';
 
 type OAuthProviderConfig = OAuthProviderDetailDto & Pick<OAuthProviderMeta, 'userIdPath' | 'emailPath' | 'namePath' | 'emailVerifiedPath' | 'tokenAuthMethod' | 'idTokenOnly' | 'jwksUrl' | 'issuer'> & { iconUrl?: string };
@@ -27,7 +27,7 @@ const defaultFieldMappings: Record<string, Pick<OAuthFormProvider, 'userIdPath' 
 const emptyFieldMapping = { userIdPath: '', emailPath: '', namePath: '', emailVerifiedPath: '' };
 const SUPPORTED_PROVIDER_IDS = OAUTH_PROVIDER_DEFINITIONS.map(({ id }) => id);
 
-export type OAuthMap = Record<string, OAuthProviderConfig | undefined>;
+export type OAuthMap = Partial<Record<SupportedOAuthProviderId, OAuthProviderConfig>>;
 
 function useOAuthForm(defaultValues: Record<string, OAuthFormProvider>) {
   return useAppForm({ defaultValues });
@@ -50,11 +50,12 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
 ) {
   const oauthMap = useMemo<OAuthMap>(() => {
     const entries = Object.entries((oauth ?? {}) as Record<string, unknown>)
-      .filter(([key, value]) => key !== 'callbackBaseUrl' && value !== null && typeof value === 'object') as [string, OAuthProviderConfig][];
+      .filter(([key, value]) => isSupportedOAuthProviderId(key) && value !== null && typeof value === 'object')
+      .map(([key, value]) => [key as SupportedOAuthProviderId, value as OAuthProviderConfig] as const);
     return Object.fromEntries(entries);
   }, [oauth]);
 
-  const [selectedProviderId, setSelectedProviderId] = useState<string>(SUPPORTED_PROVIDER_IDS[0] ?? '');
+  const [selectedProviderId, setSelectedProviderId] = useState<SupportedOAuthProviderId>(SUPPORTED_PROVIDER_IDS[0]);
   const [siteOrigin, setSiteOrigin] = useState('');
   const pendingIconUrlsRef = useRef<Record<string, string>>({});
 
