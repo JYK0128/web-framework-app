@@ -7,6 +7,7 @@ import { ValidateNested } from 'class-validator';
 import { InquiryConfigDto } from '~/modules/service-config/inquiry/inquiry-config.dto';
 import { MaintenanceConfigDto } from '~/modules/service-config/maintenance/maintenance-config.dto';
 import { OperationConfigDto } from '~/modules/service-config/operation/operation-config.dto';
+import { FaqAiSettingsDto } from '~/modules/system-config/faq-ai-settings.dto';
 import { OAuthConfigDto } from '~/modules/system-config/oauth/oauth-config.dto';
 
 @ApiSchema({ name: 'SystemConfigResponseDto' })
@@ -16,5 +17,5 @@ export class ServiceSystemConfigResponseDto extends BaseDto {
   @ApiProperty({ type: InquiryConfigDto }) @ValidateNested() @Type(() => InquiryConfigDto) inquiry!: InquiryConfigDto;
   @ApiProperty({ type: NotificationConfigDto }) @ValidateNested() @Type(() => NotificationConfigDto) notification!: NotificationConfigDto;
   @ApiProperty({ type: OAuthConfigDto }) @ValidateNested() @Type(() => OAuthConfigDto) oauth!: OAuthConfigDto;
-  @ApiProperty({ type: Object }) faqAi!: Record<string, unknown>;
+  @ApiProperty({ type: FaqAiSettingsDto }) @ValidateNested() @Type(() => FaqAiSettingsDto) faqAi!: FaqAiSettingsDto;
 }

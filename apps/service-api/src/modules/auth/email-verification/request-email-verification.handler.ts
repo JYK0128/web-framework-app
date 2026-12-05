@@ -1,15 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { CommandHandler, type ICommandHandler } from '@nestjs/cqrs';
 import { AppEntityManager } from '@pkg/server-core/core/persistence';
-import { EVENT_BROKER, EventBroker } from '@pkg/server-core/event-broker';
 import { KvStore } from '@pkg/server-core/kv-store';
 import { ApplicationError, TimeUtil } from '@pkg/shared/common';
 import { hashWithSecret } from '@pkg/shared/server';
 
 import { SECURITY_CONFIG } from '~/app.config';
 import { User } from '~/core/database/entities/auth';
+import { EventOutboxService } from '~/core/event-outbox.service';
 import { env } from '~/env';
 import { AuthKvStoreKey } from '~/modules/auth/auth.key';
 import { EmailVerificationEvent } from '~/modules/auth/email-verification/email-verification.event';
@@ -27,14 +27,27 @@ export class RequestEmailVerificationHandler implements ICommandHandler<RequestE
     private readonly em: AppEntityManager,
     private readonly kv: KvStore,
     private readonly systemContext: SystemContext,
-    @Inject(EVENT_BROKER.REDIS_STREAMS) private readonly eventBroker: EventBroker,
+    private readonly outbox: EventOutboxService,
   ) {}
 
   async execute(command: RequestEmailVerificationCommand): Promise<RequestEmailVerificationResponseDto> {
     const identity = this.identify(command);
+    if (!await this.allowEmailRequest(identity.emailHash)) return RequestEmailVerificationResponseDto.parse({ accepted: true });
     const user = await this.verify(identity);
     if (user) await this.process(user);
     return RequestEmailVerificationResponseDto.parse({ accepted: true });
+  }
+
+  private async allowEmailRequest(emailHash: string): Promise<boolean> {
+    const key = AuthKvStoreKey.emailRequestRateLimit(emailHash);
+    const result = await this.kv.incrementWithBlock(
+      `${key}:requests`,
+      `${key}:blocked`,
+      SECURITY_CONFIG.rateLimit.emailRequestWindowMilliseconds,
+      SECURITY_CONFIG.rateLimit.emailRequestMaxRequests,
+      SECURITY_CONFIG.rateLimit.emailRequestBlockMilliseconds,
+    );
+    return !result.blocked;
   }
 
   private identify(command: RequestEmailVerificationCommand): { emailHash: string } {
@@ -57,28 +70,33 @@ export class RequestEmailVerificationHandler implements ICommandHandler<RequestE
     const token = randomBytes(32).toString('base64url');
     const ttlMinutes = SECURITY_CONFIG.registration.emailVerificationTokenTtlMinutes;
     const key = AuthKvStoreKey.emailVerificationChallenge(challengeId);
-    await this.kv.set(key, {
-      userId: user.id,
-      emailHash: profile.emailHash,
-      emailEncrypted: profile.emailEncrypted,
-      token,
-    }, TimeUtil.s.minute(ttlMinutes));
+    const ttlSeconds = TimeUtil.s.minute(ttlMinutes);
 
     try {
-      await this.eventBroker.publish(new EmailVerificationEvent(challengeId, ttlMinutes));
+      await this.kv.set(key, {
+        userId: user.id,
+        authVersion: user.authVersion,
+        emailHash: profile.emailHash,
+        emailEncrypted: profile.emailEncrypted,
+        token,
+      }, ttlSeconds);
+      await this.kv.hSetAndExtendTtl(AuthKvStoreKey.pendingEmailVerificationChallenges(user.id), challengeId, key, ttlSeconds);
+      this.outbox.enqueue(this.em, new EmailVerificationEvent(challengeId, ttlMinutes));
+      await this.em.flush();
     }
     catch (error) {
-      await this.removeChallenge(key);
-      throw error;
+      try {
+        await this.kv.del(key);
+        await this.kv.hDel(AuthKvStoreKey.pendingEmailVerificationChallenges(user.id), challengeId);
+      }
+      catch (cleanupError) {
+        this.logger.error(`Email verification challenge cleanup failed. Error type: ${getErrorType(cleanupError)}`);
+      }
+      this.logger.warn(`Email verification event enqueue failed. Error type: ${getErrorType(error)}`);
     }
   }
+}
 
-  private async removeChallenge(key: string): Promise<void> {
-    try {
-      await this.kv.del(key);
-    }
-    catch (error) {
-      this.logger.error(`Failed to remove email challenge after event publication failure: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
+function getErrorType(error: unknown): string {
+  return error instanceof Error ? error.name : 'UnknownError';
 }

@@ -1,9 +1,9 @@
-# Control Plane / Data Plane 분리 계획 (Access JWT + Refresh Token & S2S 아키텍처)
+# Control Plane / Data Plane 아키텍처 (Access JWT + Refresh Token & S2S)
 
 ## 1. 아키텍처 목표 및 핵심 결정 사항
 
 본 아키텍처는 중앙 집중식 인증 서버(`auth-service`)의 병목과 단일 장애점(SPOF)을 제거하고, 사내 운영망과 대고객 서비스망을 완벽하게 물리적 격리하는 것을 목표로 한다.
-웹과 모바일 환경 모두에서 짧은 수명의 무상태 Access JWT와 서버에서 폐기 가능한 Refresh Token을 분리하는 **Access JWT + Refresh Token 인증 모델**을 채택한다.
+웹과 모바일 환경 모두에서 10분 Access JWT와 서버에서 폐기 가능한 Refresh Token을 사용하는 인증 모델을 채택한다. 브라우저 인증은 TanStack Start BFF의 암호화 HttpOnly 세션 쿠키를 사용한다. 상세한 로그인·갱신 흐름은 [Admin / Service 프론트 인증 구조](./front-auth-implementation-comparison.md)를 따른다.
 
 ---
 
@@ -19,9 +19,9 @@
    - 정적 API Key 대신 `admin-api`가 호출 시점에 **30초~1분 초단기 M2M JWT**를 서명 발급하여 `Authorization: Bearer <M2M_TOKEN>` 헤더로 전송한다.
    - 페이로드(`iss: 'admin-api'`, `aud: 'service-api'`, `sub: admin.id`, `iat`, `exp`)가 전자 서명되며, 요청 추적 ID는 `x-request-id` 헤더로 전달한다. 유출되더라도 1분 뒤 자동 무효화된다.
 4. **Access JWT + Refresh Token 클라이언트 인증 모델**:
-   - **AccessToken**: 10분 수명의 JWT다. 서버는 서명·iss·aud·exp를 로컬 검증하고 Redis를 조회하지 않는다.
-   - **RefreshToken**: 랜덤 opaque 값이다. 서버는 SHA-256 해시 키와 사용자 식별자를 Redis에 저장하고, 갱신 시 기존 토큰을 폐기한 뒤 새 토큰을 발급한다.
-   - **로그아웃**: Redis의 Refresh Token 레코드를 삭제한다. 이미 발급된 Access JWT는 남은 TTL 동안 유효하므로 수명을 짧게 유지한다.
+   - **AccessToken**: 10분 수명의 JWT다. Passport가 서명·iss·aud·exp를 검증한 뒤 현재 계정·역할 버전, Redis family, DB 폐기 상태도 확인한다.
+   - **RefreshToken**: 최초 토큰은 무작위 opaque 값이고, 회전 토큰은 서버 비밀키로 직전 토큰에서 파생한다. 원문은 Redis에 저장하지 않고 SHA-256 해시 키와 사용자 정보를 저장한다. Redis 토큰별 잠금으로 인스턴스 간 회전을 조정하며, 30초 replay window는 잠금 경합 요청에만 적용한다.
+   - **로그아웃**: DB에 family 폐기를 기록하고 Redis family와 Refresh Token 레코드를 정리한다. 이후 요청은 기존 Access JWT도 거부한다.
 5. **웹과 모바일 앱의 100% 동일한 REST API 공유**:
    - 향후 모바일 앱(Capacitor/Native) 도입 시 별도 모바일 전용 엔드포인트를 두지 않고, 웹과 동일한 REST API 규격을 그대로 공유한다.
 
@@ -31,16 +31,20 @@
 
 | 프로젝트 | 계층 | 기술 스택 및 역할 |
 | :--- | :--- | :--- |
-| **`admin-web`** | 관리자 화면 | TanStack Router + React (메모리 AccessToken + HttpOnly Refresh Token 쿠키) |
-| **`service-web`** | 서비스 화면 | TanStack Router + React (웹/모바일 단일 REST 규격 사용) |
+| **`admin-web`** | 관리자 화면 | TanStack Start BFF + React (암호화 HttpOnly 세션 쿠키) |
+| **`service-web`** | 서비스 화면 | TanStack Start BFF + React (암호화 HttpOnly 세션 쿠키) |
 | **`admin-api`** | Control Plane | NestJS: 사내 관리자 자체 인증(임직원 DB/SSO/OTP), 감사 로그, S2S 호출자 |
 | **`service-api`** | Data Plane & Resource | NestJS: 대고객 회원 자체 인증(고객 DB/소셜가입), 비즈니스 도메인, `/api/v1/internal/*` 제공 |
 
 ```text
 [관리자 시스템 (Admin Plane)]                  [대고객 서비스 시스템 (Service Plane)]
-Admin Browser (React)                         User Browser & Mobile App
-  • accessToken (10분, 메모리)                  • accessToken (10분, 메모리/Keychain)
-  • refreshToken (HttpOnly 쿠키)                 • refreshToken (HttpOnly 쿠키 / Keychain)
+Admin Browser (React)                         User Browser / Mobile App
+  • admin_session (암호화 HttpOnly 쿠키)        • service_session (웹) / 안전 저장소 (모바일)
+           │                                             │
+           ├─ same-origin /api/*                         ├─ same-origin /api/* 또는 Bearer JWT
+           ▼                                             ▼
+admin-web BFF                                  service-web BFF
+  • 세션 토큰을 서버에서만 사용                  • 세션 토큰을 서버에서만 사용
            │                                             │
            ├─ Authorization: Bearer <accessToken>        ├─ Authorization: Bearer <accessToken>
            ▼                                             ▼
@@ -60,39 +64,26 @@ admin-api (Control Plane)                     service-api (Data Plane / Resource
 ## 3. Access JWT + Refresh Token 라이프사이클 흐름
 
 ### 3.1. 로그인 및 토큰 발급
-1. 사용자가 ID/PW(또는 사내 SSO / 고객 소셜)로 `/api/v1/auth/login`을 호출한다.
-2. 백엔드는 자격 증명을 검증하고 Refresh Token 레코드를 Redis에 생성한다:
-   ```json
-   {
-     "sub": "user-1"
-   }
-   ```
-3. 백엔드는 **초단기 AccessToken(10분)**을 발급한다:
-   - **Response Body**: `{ accessToken: "eyJ..." }`
-   - **Set-Cookie**: `{admin|service}_refresh_token="rt_..."; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth` (웹 브라우저용)
-   - **Response Body (모바일)**: `{ refreshToken: "rt_..." }` (모바일 보안 저장소 보관용)
+로그인 핸들러는 자격 증명을 확인한 뒤 10분 Access JWT와 Refresh Token을 반환한다. API는 Refresh Token 원문을 Redis에 저장하지 않고 SHA-256 해시 키에 사용자·family 정보를 기록한다. 웹 BFF는 토큰 pair를 암호화된 앱별 세션 쿠키에 보관하고, 브라우저 응답에서는 토큰을 제거한다. 모바일 앱은 동일 API 응답을 받아 안전한 저장소에 보관한다.
 
-### 3.2. 일상적인 고속 API 호출 (무상태)
-- 클라이언트는 10분 동안 메모리의 `accessToken`을 `Authorization: Bearer` 헤더에 실어 호출한다.
-- 백엔드는 Redis나 DB를 조회하지 않고 JWT 서명·만료·발급자·대상만 검증하여 고속 응답한다.
+### 3.2. API 인증
+Passport JWT 전략이 서명·issuer·audience·expiration을 검증한 다음, 현재 사용자와 역할 버전을 조회하고 Redis family 활성 상태 및 DB 폐기 기록을 확인한다. 사용자·권한 변경과 로그아웃은 기존 access token을 즉시 거부한다.
 
-### 3.3. 토큰 만료 시 Refresh Token 기반 갱신 (`/api/v1/auth/token`)
-1. 10분 후 `accessToken`이 만료되면 백엔드가 `401 Unauthorized`를 반환한다.
-2. 클라이언트는 `/api/v1/auth/token`을 호출한다 (웹은 HttpOnly 쿠키, 모바일은 Body의 `refreshToken` 전달).
-3. 백엔드는 Refresh Token의 해시로 Redis 레코드를 조회한다.
-4. 유효하면 기존 Refresh Token을 삭제하고 새 Access JWT와 새 Refresh Token을 발급한다.
-5. 기존 Refresh Token 재사용은 실패하며, Access JWT는 짧은 만료시간까지 유효하다.
+### 3.3. 토큰 갱신 (`/api/v1/auth/refresh`)
+1. 401 응답을 받은 웹 BFF는 세션의 refresh token을 Body로 전달하고, 모바일은 안전한 저장소의 토큰을 전달한다.
+2. API는 토큰 해시별 Redis 잠금을 잡고 기존 토큰을 사용 완료 키로 원자 이동한다.
+3. 다음 refresh token을 발급하고 family 포인터를 비교·교체한다. 후속 토큰은 서버 비밀키로 직전 토큰에서 파생하므로 원문 결과를 Redis에 저장하지 않는다.
+4. 잠금 경합 요청은 30초 동안 회전 결과를 공유한다. 경합 없이 사용 완료 토큰이 다시 제출되면 family 전체를 폐기한다.
 
-### 3.4. 원격 강제 로그아웃 (Instant Revocation)
-- 사용자가 로그아웃하거나 관리자가 계정을 정지시키면, Redis에서 해당 Refresh Token 키를 `DEL`한다.
-- 기존 Access JWT는 최대 10분 내 만료되고, 이후 Refresh Token 갱신도 차단된다.
+### 3.4. 로그아웃 및 강제 폐기
+사용자 로그아웃은 DB에 family 폐기 상태를 기록하고 Redis의 현재 refresh 레코드와 family 포인터를 정리한다. API는 모든 요청에서 폐기 상태를 확인하므로 기존 access token도 다음 요청부터 거부된다.
 
 ---
 
 ## 4. 관리자의 서비스 리소스 접근 및 양방향 S2S M2M 통신
 
 ### 4.1. 관리자의 서비스 데이터 열람 (`admin-api` ➔ `service-api`)
-1. **관리자 요청**: 브라우저 ➔ `admin-api` (`GET /api/v1/orders/123`, `Authorization: Bearer <Admin JWT>`)
+1. **관리자 요청**: 브라우저 ➔ `admin-web` BFF ➔ `admin-api` (`GET /api/v1/orders/123`, BFF가 Authorization을 설정)
 2. **Control Plane 감사 및 인가**:
    - `admin-api`가 관리자 권한을 검증하고 `RequestLoggingMiddleware`로 감사 로그를 출력한다.
    - 대상 목적지(`aud: 'service-api'`)를 명시한 **초단기(30초~1분) M2M JWT**를 새로 서명 생성한다.
@@ -125,20 +116,20 @@ admin-api (Control Plane)                     service-api (Data Plane / Resource
 
 | 항목 | 관리 위치 | 세부 규격 및 목적 |
 | :--- | :--- | :--- |
-| **`accessToken`** | 브라우저 메모리 / 앱 Keychain | • **Admin**: `iss: 'admin-api'`, `aud: 'admin-api'` (10분 무상태 API 호출)<br>• **Service**: `iss: 'service-api'`, `aud: 'service-api'` (10분 무상태 API 호출) |
-| **`refreshToken` (쿠키)** | 브라우저 HttpOnly 쿠키 / 앱 Keychain | • **Admin**: `admin_refresh_token` (SameSite=Lax, Path=/api/v1/auth)<br>• **Service**: `service_refresh_token` (SameSite=Lax, Path=/api/v1/auth)<br>※ 동일 도메인/포트 환경에서도 브라우저 세션 덮어쓰기 충돌 완전 방지 |
-| **Admin Redis** | `admin-api` 전용 Redis | • 네임스페이스: `admin:auth_token:refresh:*`, `refresh_used:*`, `refresh_family:*`<br>• Refresh Token 레코드 저장, rotation, family 재사용 탐지 및 revocation |
-| **Service Redis** | `service-api` 전용 Redis | • 네임스페이스: `service:auth_token:refresh:*`, `refresh_used:*`, `refresh_family:*`<br>• Refresh Token 레코드 저장, rotation, family 재사용 탐지 및 revocation |
+| **`accessToken`** | 암호화 BFF 세션 / 모바일 안전 저장소 | • **Admin**: `iss/aud: admin-api`, 10분 수명<br>• **Service**: `iss/aud: service-api`, 10분 수명<br>• API는 매 요청마다 현재 계정·역할 및 token family 폐기 상태를 확인 |
+| **`refreshToken`** | 암호화 BFF 세션 / 모바일 안전 저장소 | 웹 브라우저에는 토큰 원문을 노출하지 않으며 API 요청에는 BFF가 Body로 전달. Redis에는 SHA-256 해시 키와 refresh metadata만 저장 |
+| **Admin Redis** | `admin-api` 전용 Redis | • 네임스페이스: `admin:auth_token:refresh:*`, `refresh_used:*`, `family:*`, `refresh_lock:*`<br>• Refresh Token 레코드 저장, 인스턴스 간 rotation, family 재사용 탐지 및 revocation |
+| **Service Redis** | `service-api` 전용 Redis | • 네임스페이스: `service:auth_token:refresh:*`, `refresh_used:*`, `family:*`, `refresh_lock:*`<br>• Refresh Token 레코드 저장, 인스턴스 간 rotation, family 재사용 탐지 및 revocation |
 | **Admin PostgreSQL** | `admin-api` 전용 DB (`admin_db`) | 사내 관리자 원장, 사내 RBAC 역할/권한, 감사 로그 |
 | **Service PostgreSQL** | `service-api` 전용 DB (`service_db`) | 대고객 회원 원장, 고객 멤버십, 주문/상품/결제 등 비즈니스 데이터, 서비스 운영 설정 |
 
 ---
 
-## 6. 엔티티 도메인 분장 및 스키마 설계 기준 (Better-Auth 표준 명칭 준용)
+## 6. 엔티티 도메인 분장 및 스키마 설계 기준
 
-DB 스키마(물리 DB)가 완전히 격리되어 있으므로 **테이블명에 `admin_`, `service_` 등의 접두사를 붙이지 않고** Better-Auth 표준 명칭(`user`, `account`, `session`)을 그대로 사용합니다.
+Admin과 Service는 물리 DB가 분리되어 각자 도메인 테이블을 소유합니다. 인증은 NestJS Passport JWT 전략과 앱별 인증 모듈에서 처리합니다.
 
-### 6.1. 전체 엔티티 분장표 (`template/nest-starter-kit` 기준)
+### 6.1. 전체 엔티티 분장표
 
 | 도메인 | 실물 엔티티 명칭 | `admin-api` (Control Plane) | `service-api` (Resource Plane) | 역할 및 분리 배치 이유 |
 | :--- | :--- | :---: | :---: | :--- |
@@ -152,7 +143,7 @@ DB 스키마(물리 DB)가 완전히 격리되어 있으므로 **테이블명에
 | **알림 (Alerts)** | `alert` | X | **O** (원장 소유) | • **Service**: 대고객 웹/앱 실시간 알림 피드 |
 | **본인인증** | `verification` | X | **O** | • **Service**: 대고객 회원가입/비밀번호 찾기 휴대폰·이메일 본인인증 토큰 |
 | **파일 업로드** | `upload` | X (서비스 파일 S2S 프록시) | **O** | • 고객 화면에서 쓰는 OAuth 아이콘과 업로드 메타데이터는 Service 소유<br>• Admin은 관리자 권한 확인 후 업로드/조회 요청을 중계 |
-| **세션** | `session` | **미사용** | **미사용** | • 별도 세션 테이블이나 세션 쿠키는 사용하지 않음<br/>• Refresh Token 원문은 저장하지 않고 SHA-256 hash를 Redis key로 사용 |
+| **세션 및 토큰** | Redis token family / BFF session cookie | **O** | **O** | • DB session table은 사용하지 않음<br/>• API refresh state는 Redis에 저장하고 웹 BFF 세션 쿠키는 암호화된 토큰 pair를 보관 |
 | **감사 로그** | `audit_log` | **제거 (로거 대체)** | - | • DB 테이블 삭제 ➔ `RequestLoggingMiddleware` 기반 실시간 JSON 로그 방출 |
 
 ### 6.2. `SystemConfig`의 저장 및 소비 아키텍처
@@ -168,11 +159,9 @@ DB 스키마(물리 DB)가 완전히 격리되어 있으므로 **테이블명에
 - **메일 전송 경로**: admin-api는 저장된 SMTP 설정을 사용해 사설 SMTP 릴레이로 메일을 전송합니다. 네트워크에서 Admin API의 SMTP 목적지를 해당 사설 릴레이로 제한합니다. Service API는 Admin 계정 복구 메일을 중계하지 않습니다.
 - **경계 원칙**: `service_db.system_config.notification.email.smtp`는 고객 알림 채널 전용이고, Admin 복구 메일 설정과 공유하지 않습니다. 설정 화면과 API도 서비스 설정과 Admin 운영 설정을 별도 영역으로 제공합니다.
 
-### 6.3. Better-Auth 기반 다중 인증 및 OAuth 수용 구조
-- **단일 `account` 테이블로 일반 로그인 및 다중 OAuth 완전 대응**:
-  - `providerId = 'credential'`: 일반 비밀번호 로그인 (`password` 해시 보관)
-  - `providerId = 'google' | 'kakao' | 'apple'`: 소셜 OAuth 연동 (`accountId`, `accessToken`, `refreshToken`, `idToken`, `scope` 보관)
-  - 별도 OAuth 테이블 없이 `account`의 다중 행(1:N)으로 소셜 계정 바인딩 및 Account Linking 지원
+### 6.3. 자격 증명 및 OAuth 계정
+- `account` 테이블은 `providerId`와 `accountId`로 사용자 계정을 연결하고, credential provider의 password hash는 저장 시 숨김 처리합니다.
+- OAuth provider별 identity 정규화는 `packages/server-core/src/oauth/oauth-provider.registry.ts`의 전략 registry가 담당합니다. 제공자별 access token 보관을 일반적인 계정 연결 동작으로 가정하지 않습니다.
 
 ### 6.4. 부트스트랩 계정 및 불변성 규칙 (Invariant Rules)
 시스템 고아(Orphan) 락 및 좀비 계정 부활 버그를 원천 차단하기 위해 다음 불변 규칙을 적용합니다:
@@ -186,7 +175,7 @@ DB 스키마(물리 DB)가 완전히 격리되어 있으므로 **테이블명에
 
 ## 7. 엔티티 관리 및 영속성 아키텍처 (Entity Management)
 
-본 프로젝트는 `template/nest-starter-kit`의 표준 엔티티 관리 패턴을 100% 동일하게 계승합니다.
+엔티티와 영속성 코드는 각 API의 현재 MikroORM 설정을 기준으로 관리합니다.
 
 ### 7.1. 핵심 원칙
 1. **별도 Repository 계층 금지 (No Repositories)**:
@@ -201,27 +190,9 @@ DB 스키마(물리 DB)가 완전히 격리되어 있으므로 **테이블명에
 
 ---
 
-## 8. 단계별 구현 및 검증 로드맵 (Action Items)
+## 8. 구현 진입점
 
-```mermaid
-flowchart LR
-    Step1["Step 1 (완료)\nadmin-api 구축"] --> Step2["Step 2 (완료)\nadmin-web 연동"]
-    Step2 --> Step3["Step 3 (진행중)\nservice-api 구축"]
-    Step3 --> Step4["Step 4 (완료)\nservice-web 연동"]
-    Step4 --> Step5["Step 5 (진행중)\nM2M 및 config 통합 검증"]
-
-    classDef done fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-    classDef inprogress fill:#fff3e0,stroke:#e65100,stroke-width:2px;
-    classDef planned fill:#f5f5f5,stroke:#9e9e9e,stroke-width:1px;
-    class Step1,Step2,Step4 done;
-    class Step3 inprogress;
-    class Step5 planned;
-```
-
-| 단계 | 대상 프로젝트 | 주요 작업 내용 | 진행 상태 |
-| :---: | :--- | :--- | :---: |
-| **Step 1** | **`apps/admin-api`** | • MikroORM DB 연동 및 엔티티 생성 (`user`, `account`, `role`, `permission`, `term*`, `two_factor`, `upload`)<br>• Redis 기반 Refresh Token 저장소 (`admin:auth_token:refresh:*`) 및 쿠키(`admin_refresh_token`)<br>• `SUPER_ADMIN` 불변 규칙 및 부트스트랩 Seeder 구현<br>• RequestLoggingMiddleware 감사 로그 및 초단기 M2M JWT 발급 기반 마련 | **완료 (통과)** |
-| **Step 2** | **`apps/admin-web`** | • 관리자 프론트엔드에 Access JWT + Refresh Token 클라이언트 연동 (`admin_refresh_token` 쿠키 전송)<br>• 관리자 로그인 페이지 및 기본 대시보드 보호 라우트 연결<br>• E2E 인증 플로우 검증 | **완료 (통과)** |
-| **Step 3** | **`apps/service-api`** | • `service_db` 접속 및 독립 인증 구성 (JWT issuer/aud: `service-api`)<br>• Refresh Token 쿠키(`service_refresh_token`) 및 Redis 네임스페이스(`service:auth_token:refresh:*`) 격리<br>• 고객 멤버십 관점의 `role` 구성 및 `SUPER_USER` 부트스트랩 Seeder<br>• **[다음 과제] `/api/v1/internal/*` 라우팅 + M2M 토큰 검증 가드(`InternalServiceGuard`) 구현 및 대고객 도메인 정돈** | **진행 중** |
-| **Step 4** | **`apps/service-web`** | • 고객 서비스 화면에 Access JWT + Refresh Token 클라이언트 연동 (`service_refresh_token` 쿠키 전송)<br>• 독자 브랜드/UI 텍스트 정돈 및 대시보드 라우트 연결<br>• E2E 인증 플로우 검증 통과 | **완료 (통과)** |
-| **Step 5** | **통합 검증 (E2E)** | • 관리자 화면(`admin-web`)에서 고객 데이터 조회 요청 ➔ `admin-api` 감사 로그 출력 후 S2S M2M으로 `service-api`의 `/api/v1/internal/*` 데이터 조회되는 전 과정 실시간 검증 | **예정** |
+- API 인증 전략과 guard: `packages/server-core/src/core/auth/user/`
+- Redis refresh token family와 인스턴스 간 회전 잠금: `packages/server-core/src/core/auth/stores/redis-token.store.ts`
+- 브라우저 세션과 API 프록시: `packages/web-core/src/runtime/server/session-proxy.ts`
+- 현재 웹 로그인 흐름: [Admin / Service 프론트 인증 구조](./front-auth-implementation-comparison.md)

@@ -11,5 +11,5 @@ export async function findEvent(em: AppEntityManager, id: string): Promise<Event
 }
 
 export function validateDates(startsAt: Date, endsAt: Date): void {
-  if (startsAt >= endsAt) throw new ApplicationError({ code: 'EVENT_INVALID_PERIOD', status: HttpStatus.BAD_REQUEST, message: '이벤트 종료일은 시작일 이후여야 합니다.' });
+  if (startsAt >= endsAt) throw new ApplicationError({ code: 'EVENT_INVALID_PERIOD', status: HttpStatus.BAD_REQUEST });
 }

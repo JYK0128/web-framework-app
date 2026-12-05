@@ -15,7 +15,7 @@ export class GetRolesHandler implements IQueryHandler<GetRolesQuery, GetRolesRes
 
   async execute(): Promise<GetRolesResponseDto> {
     const roles = await this.em.find(Role, {});
-    const items = await Promise.all(roles.map(async (role) => RoleItemDto.parseEntity(role, await this.em.count(User, { role: role.id }))));
+    const items = await Promise.all(roles.map(async (role) => RoleItemDto.parseEntity(role, await this.em.count(User, { role: role.id }, { filters: false }))));
     return GetRolesResponseDto.parse({ items });
   }
 }

@@ -27,7 +27,9 @@ export class UserSeeder extends Seeder {
       em.persist(superUserRole);
     }
     else {
-      superUserRole.permissions = ALL_SERVICE_PERMISSIONS.map((permission) => permission.code);
+      const permissions = ALL_SERVICE_PERMISSIONS.map((permission) => permission.code);
+      if (hasDifferentPermissions(superUserRole.permissions, permissions)) superUserRole.authVersion += 1;
+      superUserRole.permissions = permissions;
     }
 
     await em.flush();
@@ -44,6 +46,7 @@ export class UserSeeder extends Seeder {
       em.persist(memberRole);
     }
     else {
+      if (hasDifferentPermissions(memberRole.permissions, MEMBER_PERMISSION_CODES)) memberRole.authVersion += 1;
       memberRole.permissions = MEMBER_PERMISSION_CODES;
     }
 
@@ -53,7 +56,7 @@ export class UserSeeder extends Seeder {
       role: superUserRole,
     }, { filters: false });
 
-    if (existingUserCount > 0) {
+    if (existingUserCount > 0 || (env.NODE_ENV === 'production' && !env.DEMO_ENABLED)) {
       return;
     }
 
@@ -89,4 +92,9 @@ export class UserSeeder extends Seeder {
 
     logger.info('Seeded initial Super User', { event: 'database.seed', accountType: 'super-user' });
   }
+}
+
+function hasDifferentPermissions(current: string[], next: string[]): boolean {
+  const currentSet = new Set(current);
+  return currentSet.size !== next.length || next.some((permission) => !currentSet.has(permission));
 }

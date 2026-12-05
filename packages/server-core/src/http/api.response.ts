@@ -74,10 +74,33 @@ export class ApiResponse {
 function translateValidationErrors(req: Request, errors: unknown): { fields: Record<string, string> } | undefined {
   if (!Array.isArray(errors) || errors.length === 0) return undefined;
 
+  if (errors.every(isZodIssue)) {
+    const fields: Record<string, string> = {};
+    for (const issue of errors) {
+      const fieldPath = issue.path.map(String).join('.');
+      if (fieldPath) fields[fieldPath] = translateOrFallback(req, issue.message);
+    }
+    return { fields };
+  }
+
   const fields: Record<string, string> = {};
   const storage = getMetadataStorage();
   collectValidationErrors(req, errors as ValidationError[], fields, storage);
   return { fields };
+}
+
+function isZodIssue(value: unknown): value is { code: string, path: PropertyKey[], message: string } {
+  if (typeof value !== 'object' || value === null) return false;
+  const issue = value as { code?: unknown, path?: unknown, message?: unknown };
+  return typeof issue.code === 'string'
+    && Array.isArray(issue.path)
+    && issue.path.every((part) => typeof part === 'string' || typeof part === 'number')
+    && typeof issue.message === 'string';
+}
+
+function translateOrFallback(req: Request, key: string): string {
+  const translated = req.t(key);
+  return translated === key ? key : translated;
 }
 
 function collectValidationErrors(

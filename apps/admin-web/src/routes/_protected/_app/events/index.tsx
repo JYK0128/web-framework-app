@@ -1,4 +1,4 @@
-import { Action, confirm, DataGrid, DataGridToolbar, DataTablePagination, openModal, PageSection, SectionCard, useDataGrid } from '@pkg/web-core/ui';
+import { Action, confirm, DataGrid, DataGridToolbar, DataTablePagination, openModal, PageSection, runAsyncAction, SectionCard, useDataGrid } from '@pkg/web-core/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { createColumnHelper } from '@tanstack/react-table';
@@ -95,7 +95,7 @@ function EventManagementPage() {
                   render={(
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onClick={() => void handleDelete(row.original)}>
+                      <DropdownMenuItem variant="destructive" onClick={() => runAsyncAction(() => handleDelete(row.original))}>
                         <Trash2 className="size-4" />
                         삭제
                       </DropdownMenuItem>

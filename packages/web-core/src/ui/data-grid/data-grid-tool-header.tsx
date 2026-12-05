@@ -1,13 +1,12 @@
-/* eslint-disable */
 import { Popover } from '@base-ui/react/popover';
 import { valueIf, when } from '@pkg/shared/common';
 import { type Column } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ChevronsUpDown, Pin, Search, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { Button, Input } from '#ui';
 import { cn } from '#.generated/shadcn/lib/utils';
 import { useI18n } from '#context/i18n';
+import { Button, Input } from '#ui';
 import { DatePicker } from '#ui/date-time';
 
 export type DataGridToolHeaderProps<TData> = {
@@ -15,11 +14,6 @@ export type DataGridToolHeaderProps<TData> = {
 };
 
 type ColumnFilterType = 'text' | 'number' | 'date' | 'faceted';
-type DataGridColumnMeta = {
-  filterType?: ColumnFilterType
-  filterMultiple?: boolean
-  filterOptions?: Array<{ label: string, value: string }>
-};
 
 export function DataGridToolHeader<TData>({ column }: DataGridToolHeaderProps<TData>) {
   const { t } = useI18n();
@@ -27,7 +21,7 @@ export function DataGridToolHeader<TData>({ column }: DataGridToolHeaderProps<TD
   const sorted = column.getIsSorted();
   const pinned = column.getIsPinned();
   const filterValue = column.getFilterValue();
-  const columnMeta = column.columnDef.meta as DataGridColumnMeta | undefined;
+  const columnMeta = column.columnDef.meta;
   const filterType = columnMeta?.filterType ?? 'text';
   const [searchOpen, setSearchOpen] = useState(false);
   let sortIcon = <ChevronsUpDown />;
@@ -43,7 +37,15 @@ export function DataGridToolHeader<TData>({ column }: DataGridToolHeaderProps<TD
           </Button>
         )}
         {column.getCanFilter() && (
-          <Popover.Trigger render={<Button variant="ghost" size="icon" aria-label={t('core.dataGrid.searchColumn', { column: columnName })} className={cn(hasFilterValue(filterValue) && `text-primary`)} />}>
+          <Popover.Trigger render={(
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('core.dataGrid.searchColumn', { column: columnName })}
+              className={cn(hasFilterValue(filterValue) && `text-primary`)}
+            />
+          )}
+          >
             <Search />
           </Popover.Trigger>
         )}
@@ -54,8 +56,17 @@ export function DataGridToolHeader<TData>({ column }: DataGridToolHeaderProps<TD
         )}
         {searchOpen && (
           <Popover.Portal>
-            <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-50">
-              <Popover.Popup className="flex w-56 flex-col gap-2 rounded-md border bg-popover p-2 text-popover-foreground shadow-md">
+            <Popover.Positioner
+              side="bottom"
+              align="end"
+              sideOffset={4}
+              className="z-50"
+            >
+              <Popover.Popup className="
+                flex w-56 flex-col gap-2 rounded-md border bg-popover p-2
+                text-popover-foreground shadow-md
+              "
+              >
                 <ColumnFilter column={column} filterType={filterType} filterValue={filterValue} />
                 {hasFilterValue(filterValue) && (
                   <Button variant="outline" size="sm" aria-label={t('core.dataGrid.clearFilter')} onClick={() => column.setFilterValue(undefined)}>
@@ -80,8 +91,8 @@ function ColumnFilter<TData>({ column, filterType, filterValue }: {
   const { t } = useI18n();
   const columnName = typeof column.columnDef.header === 'string' ? column.columnDef.header : column.id;
   if (filterType === 'faceted') {
-    const selectedValues = Array.isArray(filterValue) ? filterValue as string[] : [];
-    const columnMeta = column.columnDef.meta as DataGridColumnMeta | undefined;
+    const selectedValues = Array.isArray(filterValue) ? filterValue.filter((value): value is string => typeof value === 'string') : [];
+    const columnMeta = column.columnDef.meta;
     return (
       <div className="grid gap-1">
         {columnMeta?.filterOptions?.map((option) => {
@@ -98,11 +109,11 @@ function ColumnFilter<TData>({ column, filterType, filterValue }: {
                 hover:bg-muted
               `, selected && `bg-muted`)}
               aria-pressed={selected}
-              onClick={() => column.setFilterValue(
-                selected
-                  ? selectedValues.filter((value) => value !== option.value)
-                  : columnMeta?.filterMultiple === false ? [option.value] : [...selectedValues, option.value],
-              )}
+              onClick={() => {
+                if (selected) column.setFilterValue(selectedValues.filter((value) => value !== option.value));
+                else if (columnMeta?.filterMultiple === false) column.setFilterValue([option.value]);
+                else column.setFilterValue([...selectedValues, option.value]);
+              }}
             >
               <span className={cn(`
                 flex size-4 items-center justify-center rounded-sm border

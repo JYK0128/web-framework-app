@@ -1,4 +1,4 @@
-import { confirm, Modal, type ModalComponentProps } from '@pkg/web-core/ui';
+import { confirm, Modal, type ModalComponentProps, runAsyncAction } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { LogOut, Monitor } from 'lucide-react';
 
@@ -14,15 +14,14 @@ export function CustomerSessionsModal({ customerId, customerName, canUpdate, ope
   const revokeSessionsMutation = useCustomersControllerRevokeCustomerSessionsV1();
   const isPending = revokeSessionMutation.isPending || revokeSessionsMutation.isPending;
   const sessions = sessionsQuery.data?.items ?? [];
-  const revokeSession = (familyId?: string) => {
+  const revokeSession = (familyId?: string) => runAsyncAction(async () => {
     const all = !familyId;
-    void confirm({ title: all ? '전체 세션 해제' : '세션 해제', content: all ? `${customerName} 고객의 모든 로그인 세션을 해제하시겠습니까?` : '선택한 로그인 세션을 해제하시겠습니까?', description: '해제된 세션은 refresh token을 갱신할 수 없습니다.', confirmLabel: '해제', tone: 'danger' }).then(async (confirmed) => {
-      if (!confirmed) return;
-      if (all) await revokeSessionsMutation.mutateAsync({ id: customerId });
-      else await revokeSessionMutation.mutateAsync({ id: customerId, familyId });
-      await queryClient.invalidateQueries({ queryKey: getCustomersControllerListCustomerSessionsV1QueryKey(customerId) });
-    });
-  };
+    const confirmed = await confirm({ title: all ? '전체 세션 해제' : '세션 해제', content: all ? `${customerName} 고객의 모든 로그인 세션을 해제하시겠습니까?` : '선택한 로그인 세션을 해제하시겠습니까?', description: '해제된 세션은 refresh token을 갱신할 수 없습니다.', confirmLabel: '해제', tone: 'danger' });
+    if (!confirmed) return;
+    if (all) await revokeSessionsMutation.mutateAsync({ id: customerId });
+    else await revokeSessionMutation.mutateAsync({ id: customerId, familyId });
+    await queryClient.invalidateQueries({ queryKey: getCustomersControllerListCustomerSessionsV1QueryKey(customerId) });
+  });
 
   return (
     <Modal

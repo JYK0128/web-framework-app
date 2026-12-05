@@ -2,31 +2,31 @@
 // Re-run `mikro-orm discovery:export` to update.
 
 import { Account, AccountMetadata } from './core/database/entities/auth/account.entity.js';
-import { BaseEntity } from '~/core/database/entities/base.entity';
+import { AuthEventOutbox } from './core/database/entities/auth-event-outbox.entity.js';
+import { BaseEntity } from './core/database/entities/base.entity.js';
 import { LogEntry } from './core/database/entities/logs/log-entry.entity.js';
 import { Permission } from './core/database/entities/auth.extensions/permission.entity.js';
 import { Profile } from './core/database/entities/auth/profile.entity.js';
-import { RefreshToken } from './core/database/entities/auth/refresh-token.entity.js';
 import { Role } from './core/database/entities/auth.extensions/role.entity.js';
-import { Session } from './core/database/entities/auth/session.entity.js';
 import { SystemConfig } from './core/database/entities/system-configs/system-config.entity.js';
 import { Term } from './core/database/entities/terms/term.entity.js';
 import { TermGroup } from './core/database/entities/terms/term-group.entity.js';
 import { TwoFactor } from './core/database/entities/auth.extensions/two-factor.entity.js';
 import { User, UserMetadata } from './core/database/entities/auth/user.entity.js';
 import { UserTermAgreement } from './core/database/entities/terms/user-term-agreement.entity.js';
+import { WebhookCooldown } from './core/database/entities/webhook-cooldown.entity.js';
+import { WebhookDeliveryOutbox } from './core/database/entities/webhook-delivery-outbox.entity.js';
 import { type Constructor, EntityManager as DriverEntityManager } from '@mikro-orm/postgresql';
 
 export const entities = [
   Account,
   AccountMetadata,
+  AuthEventOutbox,
   BaseEntity,
   LogEntry,
   Permission,
   Profile,
-  RefreshToken,
   Role,
-  Session,
   SystemConfig,
   Term,
   TermGroup,
@@ -34,6 +34,8 @@ export const entities = [
   User,
   UserMetadata,
   UserTermAgreement,
+  WebhookCooldown,
+  WebhookDeliveryOutbox,
 ] as const;
 
 export type Database = typeof entities;

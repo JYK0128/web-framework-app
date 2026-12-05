@@ -1,5 +1,5 @@
 import { z } from '@pkg/shared/common';
-import { Action, FormLayout, Modal, type ModalComponentProps, useAppForm } from '@pkg/web-core/ui';
+import { Action, FormLayout, Modal, type ModalComponentProps, runAsyncAction, useAppForm } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -104,7 +104,7 @@ export function SupportRoomModal({ room, open, onOpenChange, onChanged }: Suppor
                   </Button>
                 )}
               />
-              {!isClosed && <Button type="button" variant="outline" size="sm" disabled={update.isPending} onClick={() => void handleClose()}>상담 종료</Button>}
+              {!isClosed && <Button type="button" variant="outline" size="sm" disabled={update.isPending} onClick={() => runAsyncAction(handleClose)}>상담 종료</Button>}
             </div>
           </div>
         </Modal.Header>
@@ -126,7 +126,7 @@ export function SupportRoomModal({ room, open, onOpenChange, onChanged }: Suppor
           <form.AppForm>
             <FormLayout
               id="support-message-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="
                 grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end
                 gap-2

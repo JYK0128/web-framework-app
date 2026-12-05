@@ -1,26 +1,48 @@
+import { UniqueConstraintViolationException } from '@mikro-orm/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { CommandHandler, type ICommandHandler } from '@nestjs/cqrs';
 import { AppEntityManager } from '@pkg/server-core/core/persistence';
+import { PrincipalContext } from '@pkg/server-core/http/contexts';
 import { ApplicationError } from '@pkg/shared/common';
 
 import { Permission as PermissionEntity, Role } from '~/core/database/entities/auth.extensions';
+import { assertPermissionsGrantable } from '~/modules/auth/authorization.helpers';
 import { CreateRoleCommand } from '~/modules/role/create-role.command';
 import { CreateRoleResponseDto } from '~/modules/role/create-role.response.dto';
 
 @Injectable()
 @CommandHandler(CreateRoleCommand)
 export class CreateRoleHandler implements ICommandHandler<CreateRoleCommand, CreateRoleResponseDto> {
-  constructor(private readonly em: AppEntityManager) {}
+  constructor(private readonly em: AppEntityManager, private readonly principal: PrincipalContext) {}
 
   async execute(command: CreateRoleCommand): Promise<CreateRoleResponseDto> {
     const input = command.input;
     const code = input.code.trim().toLowerCase();
-    if (await this.em.findOne(Role, { code }, { filters: false })) {
-      throw new ApplicationError({ code: 'ROLE_CODE_ALREADY_EXISTS', status: HttpStatus.CONFLICT });
+    try {
+      return await this.em.transactional(async (em) => {
+        if (await em.findOne(Role, { code }, { filters: false })) {
+          throw new ApplicationError({ code: 'ROLE_CODE_ALREADY_EXISTS', status: HttpStatus.CONFLICT });
+        }
+        const permissions = await normalizePermissions(em, input.permissions);
+        assertPermissionsGrantable(permissions, this.principal.ensureUser());
+        const role = em.create(Role, {
+          code,
+          label: input.label.trim(),
+          description: input.description?.trim() || null,
+          permissions,
+          isSystem: false,
+        });
+        em.persist(role);
+        await em.flush();
+        return CreateRoleResponseDto.parseEntity(role, 0);
+      });
     }
-    const role = this.em.create(Role, { code, label: input.label.trim(), description: input.description?.trim() || null, permissions: await normalizePermissions(this.em, input.permissions), isSystem: false });
-    this.em.persist(role);
-    return CreateRoleResponseDto.parseEntity(role, 0);
+    catch (error) {
+      if (error instanceof UniqueConstraintViolationException && error.message.includes('role_code_unique')) {
+        throw new ApplicationError({ code: 'ROLE_CODE_ALREADY_EXISTS', status: HttpStatus.CONFLICT });
+      }
+      throw error;
+    }
   }
 }
 

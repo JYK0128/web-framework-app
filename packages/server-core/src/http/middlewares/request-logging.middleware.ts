@@ -1,12 +1,8 @@
-import { Inject, Injectable, type NestMiddleware } from '@nestjs/common';
-import { maskUrl } from '@pkg/shared';
-import { hashWithSecret } from '@pkg/shared/server';
+import { Injectable, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 
-import { normalizeLogError } from '#log-telemetry/log-normalizer';
+import { normalizeLogError, sanitizeLogText, sanitizeLogUrl, sanitizeNormalizedLogError } from '#log-telemetry/log-normalizer';
 import { LoggerService } from '#logger/logger.service';
-
-export const REQUEST_LOGGING_PII_HASH_KEY = Symbol('REQUEST_LOGGING_PII_HASH_KEY');
 
 function isEventStreamResponse(response: Response): boolean {
   const contentType = response.getHeader('content-type');
@@ -18,7 +14,6 @@ function isEventStreamResponse(response: Response): boolean {
 export class RequestLoggingMiddleware implements NestMiddleware {
   constructor(
     private readonly logger: LoggerService,
-    @Inject(REQUEST_LOGGING_PII_HASH_KEY) private readonly piiHashKey: string,
   ) {}
 
   use(request: Request, response: Response, next: NextFunction): void {
@@ -27,13 +22,13 @@ export class RequestLoggingMiddleware implements NestMiddleware {
 
     const originalJson = response.json.bind(response);
     response.json = function (body: unknown): Response {
-      responseContext.body = body;
+      if (response.statusCode >= 400) responseContext.body = body;
       return originalJson(body);
     };
 
     const originalSend = response.send.bind(response);
     response.send = function (chunk: unknown): Response {
-      if (responseContext.body === undefined) {
+      if (response.statusCode >= 400 && responseContext.body === undefined) {
         responseContext.body = Buffer.isBuffer(chunk) ? chunk.toString('utf-8') : chunk;
       }
       return originalSend(chunk);
@@ -42,7 +37,7 @@ export class RequestLoggingMiddleware implements NestMiddleware {
     const originalEnd = response.end.bind(response);
     response.end = function (...args: unknown[]): Response {
       const [chunk] = args;
-      if (responseContext.body === undefined && chunk !== undefined && typeof chunk !== 'function') {
+      if (response.statusCode >= 400 && responseContext.body === undefined && chunk !== undefined && typeof chunk !== 'function') {
         responseContext.body = Buffer.isBuffer(chunk) ? chunk.toString('utf-8') : chunk;
       }
       return Reflect.apply(originalEnd, response, args) as Response;
@@ -76,13 +71,10 @@ export class RequestLoggingMiddleware implements NestMiddleware {
   private handleComplete(request: Request, response: Response, startedAt: number, aborted: boolean): void {
     const duration = Date.now() - startedAt;
     const { statusCode, body: responseBody } = response as Response & { body?: unknown };
-    const url = maskUrl(request.originalUrl);
+    const url = sanitizeLogUrl(request.originalUrl);
     const isError = aborted || statusCode >= 400;
     const requestContext = request as Request & { requestId?: string, rawError?: unknown };
-    const user = (request.session as (typeof request.session & { user?: { email?: string } }) | undefined)?.user;
-    const requestBody = request.body as Record<string, unknown> | undefined;
-    const hasRequestBody = Boolean(requestBody) && Object.keys(requestBody ?? {}).length > 0;
-    const errorInfo = isError ? normalizeLogError(requestContext.rawError, responseBody) : null;
+    const errorInfo = isError ? sanitizeNormalizedLogError(normalizeLogError(requestContext.rawError, responseBody)) : null;
     let level = 'info';
     if (statusCode >= 400 && statusCode < 500) level = 'warn';
     if (statusCode >= 500 || aborted) level = 'error';
@@ -97,11 +89,10 @@ export class RequestLoggingMiddleware implements NestMiddleware {
       statusCode,
       duration,
       aborted,
-      ip: (request.headers['x-forwarded-for'] as string) || request.socket.remoteAddress || null,
-      userAgent: (request.headers['user-agent'] as string) || null,
-      emailHash: user?.email ? hashWithSecret(user.email, this.piiHashKey) : null,
-      request: hasRequestBody ? requestBody : null,
-      response: responseBody ?? null,
+      ip: request.ip || request.socket.remoteAddress || null,
+      userAgent: request.get('user-agent') ? sanitizeLogText(request.get('user-agent')!, 500) : null,
+      request: null,
+      response: null,
       errorInfo,
     };
     const message = `${request.method} ${url} ${statusCode} (${duration}ms)${aborted ? ' [aborted]' : ''}`;

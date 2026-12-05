@@ -1,4 +1,4 @@
-import { Button, DataGrid, DataGridToolbar, PageSection, SectionCard, Skeleton, useDataGrid } from '@pkg/web-core/ui';
+import { Button, DataGrid, DataGridToolbar, PageSection, runAsyncAction, SectionCard, Skeleton, useDataGrid } from '@pkg/web-core/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { createColumnHelper } from '@tanstack/react-table';
@@ -76,7 +76,7 @@ function FaqPage() {
       const nextSearch = typeof value === 'string' ? value.trim() : '';
       if (nextSearch === (search.search ?? '')) return;
       setExpandedFaqId(null);
-      void navigate({ search: (previous) => ({ ...previous, search: nextSearch || undefined }), replace: true });
+      runAsyncAction(() => navigate({ search: (previous) => ({ ...previous, search: nextSearch || undefined }), replace: true }));
     },
   });
 
@@ -86,7 +86,15 @@ function FaqPage() {
 
   const updateSearch = (values: { search?: string, category?: string }) => {
     setExpandedFaqId(null);
-    void navigate({ search: (previous) => ({ ...previous, ...values, ...(values.search !== undefined ? { search: values.search || undefined } : {}), ...(values.category !== undefined ? { category: values.category || undefined } : {}) }), replace: true });
+    runAsyncAction(() => navigate({
+      search: (previous) => ({
+        ...previous,
+        ...values,
+        ...(values.search !== undefined ? { search: values.search || undefined } : {}),
+        ...(values.category !== undefined ? { category: values.category || undefined } : {}),
+      }),
+      replace: true,
+    }));
   };
 
   return (

@@ -81,7 +81,7 @@ function SystemSettingsPage() {
     if (adminEmail === null) return setActiveTab('notifications');
     if (faqAi === null) return setActiveTab('faqAi');
 
-    const payload: UpdateSystemSettingsRequestDto & { faqAi?: Record<string, unknown> } = {
+    const payload: UpdateSystemSettingsRequestDto = {
       ...(notification
         ? {
           notification: {

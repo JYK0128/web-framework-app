@@ -94,7 +94,7 @@ export const MaintenanceTab = forwardRef<MaintenanceTabHandle, MaintenanceTabPro
     <maintenanceForm.AppForm>
       <FormLayout
         id="maintenance-form"
-        onSubmit={() => void maintenanceForm.handleSubmit()}
+        onSubmit={() => maintenanceForm.handleSubmit()}
         className="flex flex-col gap-6"
       >
         {/* 1. 임시 점검 설정 */}

@@ -17,7 +17,7 @@ async function waitForPage(url: string, label: string, attempts: number): Promis
   let consecutiveResponses = 0;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 10_000 });
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 10_000 });
       if (response?.ok()) {
         consecutiveResponses += 1;
         if (consecutiveResponses === 3) {

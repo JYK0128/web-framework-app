@@ -264,7 +264,7 @@ export const NotificationTab = forwardRef<NotificationTabHandle, NotificationTab
     <notificationForm.AppForm>
       <FormLayout
         id="notification-form"
-        onSubmit={() => void notificationForm.handleSubmit()}
+        onSubmit={() => notificationForm.handleSubmit()}
         className="flex flex-col gap-6"
       >
         <SectionCard
@@ -484,7 +484,7 @@ export const NotificationTab = forwardRef<NotificationTabHandle, NotificationTab
                                   </notificationForm.AppField>
 
                                   <notificationForm.AppField name="messenger.kakao.senderKey">
-                                    {(field) => <field.Input label="발신 프로필 키" placeholder="sender-key-1234..." disabled={!isEnabled} />}
+                                    {(field) => <field.Input type="password" autoComplete="new-password" label="발신 프로필 키" placeholder="변경할 때만 입력하세요. 미입력 시 기존 키가 유지됩니다." disabled={!isEnabled} />}
                                   </notificationForm.AppField>
 
                                 </>

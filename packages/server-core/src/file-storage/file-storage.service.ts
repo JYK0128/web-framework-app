@@ -16,5 +16,3 @@ export class FileStorageService {
     return adapter;
   }
 }
-
-export { FileStorageService as StorageService };

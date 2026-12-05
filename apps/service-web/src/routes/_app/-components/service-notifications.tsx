@@ -1,6 +1,6 @@
 import { useI18n } from '@pkg/web-core/context';
 import { useSSE } from '@pkg/web-core/hooks';
-import { Notification, type NotificationItem } from '@pkg/web-core/ui';
+import { Notification, type NotificationItem, runAsyncAction } from '@pkg/web-core/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -54,7 +54,7 @@ export function ServiceNotifications({ userId, canAccessSupport }: { userId: str
       onSelect={(item) => {
         const notification = notifications.find(({ id }) => id === item.id);
         if (!notification) return;
-        void navigate({ to: notification.kind === 'support.reply' ? '/support' : '/qna' });
+        runAsyncAction(() => navigate({ to: notification.kind === 'support.reply' ? '/support' : '/qna' }));
       }}
     />
   );

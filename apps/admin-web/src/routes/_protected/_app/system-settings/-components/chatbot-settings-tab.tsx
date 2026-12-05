@@ -2,9 +2,11 @@ import { z } from '@pkg/shared/common';
 import { FormLayout, SectionCard, useAppForm } from '@pkg/web-core/ui';
 import { forwardRef, useImperativeHandle } from 'react';
 
+import type { UpdateSystemSettingsRequestDto } from '~/.generated/api/model';
+
 import type { FaqAiSettings } from './system-config-api';
 
-type FaqAiSettingsPayload = FaqAiSettings;
+type FaqAiSettingsPayload = NonNullable<UpdateSystemSettingsRequestDto['faqAi']>;
 
 export type ChatbotSettingsTabHandle = {
   submitData: () => Promise<FaqAiSettingsPayload | null | undefined>
@@ -20,6 +22,9 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
       googleApiKey: '',
       openaiApiKey: '',
       anthropicApiKey: '',
+      clearGoogleApiKey: false,
+      clearOpenaiApiKey: false,
+      clearAnthropicApiKey: false,
     },
     validators: {
       onSubmit: z.object({
@@ -30,6 +35,9 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
         googleApiKey: z.string().max(500),
         openaiApiKey: z.string().max(500),
         anthropicApiKey: z.string().max(500),
+        clearGoogleApiKey: z.boolean(),
+        clearOpenaiApiKey: z.boolean(),
+        clearAnthropicApiKey: z.boolean(),
       }),
     },
   });
@@ -39,7 +47,13 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
       if (!form.state.isDirty) return undefined;
       const isValid = await form.validateAllFields('submit');
       if (!isValid) return null;
-      return form.state.values;
+      const { clearGoogleApiKey, clearOpenaiApiKey, clearAnthropicApiKey, ...values } = form.state.values;
+      return {
+        ...values,
+        ...(clearGoogleApiKey ? { googleApiKey: null } : {}),
+        ...(clearOpenaiApiKey ? { openaiApiKey: null } : {}),
+        ...(clearAnthropicApiKey ? { anthropicApiKey: null } : {}),
+      };
     },
   }));
 
@@ -47,7 +61,7 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
     <form.AppForm>
       <FormLayout
         id="faq-ai-settings-form"
-        onSubmit={() => void form.handleSubmit()}
+        onSubmit={() => form.handleSubmit()}
         className="flex flex-col gap-6"
       >
         <SectionCard
@@ -76,7 +90,7 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
                 )}
               </form.AppField>
               <form.AppField name="chatModel">
-                {(field) => <field.Input label="답변 모델" placeholder="gemini-3.1-flash-lite" required />}
+                {(field) => <field.Input label="답변 모델" placeholder="gemini-3.5-flash-lite" required />}
               </form.AppField>
               <form.AppField name="embeddingProvider">
                 {(field) => (
@@ -102,6 +116,9 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
                   />
                 )}
               </form.AppField>
+              <form.AppField name="clearGoogleApiKey">
+                {(field) => <field.Checkbox label="Google API 키 삭제" description="저장하면 기존 키를 제거합니다. 선택하면 새로 입력한 키도 저장하지 않습니다." showError={false} />}
+              </form.AppField>
               <form.AppField name="openaiApiKey">
                 {(field) => (
                   <field.Input
@@ -112,6 +129,9 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
                   />
                 )}
               </form.AppField>
+              <form.AppField name="clearOpenaiApiKey">
+                {(field) => <field.Checkbox label="OpenAI API 키 삭제" description="저장하면 기존 키를 제거합니다. 선택하면 새로 입력한 키도 저장하지 않습니다." showError={false} />}
+              </form.AppField>
               <form.AppField name="anthropicApiKey">
                 {(field) => (
                   <field.Input
@@ -121,6 +141,9 @@ export const ChatbotSettingsTab = forwardRef<ChatbotSettingsTabHandle, { setting
                     placeholder="변경할 때만 입력하세요. 비워두면 기존 키를 유지합니다."
                   />
                 )}
+              </form.AppField>
+              <form.AppField name="clearAnthropicApiKey">
+                {(field) => <field.Checkbox label="Anthropic API 키 삭제" description="저장하면 기존 키를 제거합니다. 선택하면 새로 입력한 키도 저장하지 않습니다." showError={false} />}
               </form.AppField>
             </div>
           </SectionCard.Content>

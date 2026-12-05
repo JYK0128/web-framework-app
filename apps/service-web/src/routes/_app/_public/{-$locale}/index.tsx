@@ -1,5 +1,6 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
 import { useI18n } from '@pkg/web-core/context';
+import { runAsyncAction } from '@pkg/web-core/ui';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ArrowDown, ArrowRight, ArrowUpRight, Bot, Boxes, Check, Copy, Layers3, Orbit, Workflow } from 'lucide-react';
 import { useState } from 'react';
@@ -545,7 +546,7 @@ function ServiceHome() {
             aria-label={t('service.landing.language')}
             className="landing-languages"
           >
-            {locales.map(({ code, label }) => <Link key={code} to="/{-$locale}" params={{ locale: code }} onClick={() => void getI18n().changeLanguage(code)}>{label}</Link>)}
+            {locales.map(({ code, label }) => <Link key={code} to="/{-$locale}" params={{ locale: code }} onClick={() => runAsyncAction(() => getI18n().changeLanguage(code))}>{label}</Link>)}
           </nav>
         </div>
       </footer>

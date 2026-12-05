@@ -47,7 +47,7 @@ export class CustomerItemDto extends EntityDto(User) {
       email: decrypt(user.profile.emailEncrypted, env.PII_ENCRYPTION_KEY),
       image: user.profile.image,
       emailVerified: user.emailVerified,
-      banned: user.banned,
+      banned: user.isBanned,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
       roleCode: user.role?.code ?? null,

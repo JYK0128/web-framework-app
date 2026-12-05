@@ -1,6 +1,6 @@
 import { useI18n } from '@pkg/web-core/context';
 import { useSSE } from '@pkg/web-core/hooks';
-import { AppIcon, AppLayout as AppLayoutParts, BrandLogo, LinkCard, LocaleSwitcher, ProfileDropdown, ThemeToggle } from '@pkg/web-core/ui';
+import { AppIcon, AppLayout as AppLayoutParts, BrandLogo, LinkCard, LocaleSwitcher, ProfileDropdown, runAsyncAction, ThemeToggle } from '@pkg/web-core/ui';
 import { cn } from '@pkg/web-core/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Outlet, type ToOptions, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
@@ -25,6 +25,17 @@ type AdminAlert = {
   priority: 'low' | 'normal' | 'high' | 'urgent'
   createdAt: string
 };
+
+function prependUniqueAlert(current: AdminAlert[], alert: AdminAlert): AdminAlert[] {
+  const isSameAlert = (candidate: AdminAlert) => candidate.kind === alert.kind
+    && (alert.kind === 'qna.created'
+      ? candidate.kind === 'qna.created' && candidate.qnaId === alert.qnaId
+      : candidate.kind === 'support.unanswered'
+        && candidate.roomId === alert.roomId
+        && candidate.createdAt === alert.createdAt);
+
+  return [alert, ...current.filter((candidate) => !isSameAlert(candidate))].slice(0, 10);
+}
 
 type NavigationItem = {
   title: string
@@ -152,7 +163,7 @@ function AdminAppLayout({ user, children }: AppLayoutProps) {
     onEvent: (event) => {
       if (event.type === 'support.unanswered' && !isSupportChatOpen(event.data.roomId)) {
         const alert: AdminAlert = { ...event.data, kind: 'support.unanswered' };
-        setAlerts((current) => [alert, ...current].slice(0, 10));
+        setAlerts((current) => prependUniqueAlert(current, alert));
       }
     },
   });
@@ -162,7 +173,7 @@ function AdminAppLayout({ user, children }: AppLayoutProps) {
     onEvent: (event) => {
       if (event.type === 'qna.created') {
         const alert: AdminAlert = { ...event.data, kind: 'qna.created' };
-        setAlerts((current) => [alert, ...current].slice(0, 10));
+        setAlerts((current) => prependUniqueAlert(current, alert));
       }
     },
   });
@@ -288,7 +299,7 @@ function AdminAppLayout({ user, children }: AppLayoutProps) {
                             "
                             onClick={() => {
                               setOpenMenu(null);
-                              void navigate({ to: alert.kind === 'support.unanswered' ? '/support' : '/qna' });
+                              runAsyncAction(() => navigate({ to: alert.kind === 'support.unanswered' ? '/support' : '/qna' }));
                             }}
                           >
                             {alert.kind === 'support.unanswered'
@@ -322,11 +333,11 @@ function AdminAppLayout({ user, children }: AppLayoutProps) {
               onOpenChange={(open) => setOpenMenu(open ? 'profile' : null)}
               onProfile={() => {
                 setOpenMenu(null);
-                void navigate({ to: '/profile' });
+                runAsyncAction(() => navigate({ to: '/profile' }));
               }}
               onLogout={() => {
                 setOpenMenu(null);
-                void logout();
+                runAsyncAction(logout);
               }}
             />
           </div>

@@ -1,9 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { EntityDto } from '@pkg/server-core/http/dto/base';
 import { defineEnum } from '@pkg/shared/common';
-import { IsBoolean, IsEnum, IsInt, IsUrl, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsUrl, Max, Min, Validate, ValidateIf } from 'class-validator';
 
 import { SystemConfig } from '~/core/database/entities/system-configs';
+import { WebhookUrlValidator } from '~/modules/system-config/webhook/webhook-url.validator';
 
 export const WebhookType = defineEnum('WebhookType', {
   SLACK: 'SLACK',
@@ -29,9 +30,10 @@ export class WebhookConfigDto extends EntityDto(SystemConfig) {
   @IsEnum(WebhookType)
   type!: WebhookType;
 
-  @ApiProperty({ example: 'https://hooks.slack.com/services/...', description: '알림 수신 웹훅 URL', required: false })
-  @ValidateIf((config: WebhookConfigDto) => config.enabled)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @ApiProperty({ example: 'https://hooks.slack.com/services/...', description: '선택한 제공사의 HTTPS 알림 수신 웹훅 URL', required: false })
+  @ValidateIf((config: WebhookConfigDto) => config.enabled || Boolean(config.webhookUrl))
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @Validate(WebhookUrlValidator)
   webhookUrl!: string;
 
   static override parseEntity(entity: SystemConfig): WebhookConfigDto {

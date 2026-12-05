@@ -47,6 +47,8 @@ export class SystemConfigOAuthController {
     const cleanFilename = this.cleanFilename(filename);
     const file = await this.internalClient.download(`/internal/system-config/oauth-icons/${cleanFilename}`);
     response.setHeader('Content-Type', file.contentType);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Security-Policy', 'default-src \'none\'; sandbox');
     response.setHeader('Cache-Control', `public, max-age=${ADMIN_RUNTIME_CONFIG.oauthIconCacheMaxAgeSeconds}`);
     response.send(file.body);
   }

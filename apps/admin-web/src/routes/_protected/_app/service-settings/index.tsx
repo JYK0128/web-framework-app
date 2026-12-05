@@ -1,5 +1,5 @@
 import { useHashTab } from '@pkg/web-core/hooks';
-import { PageSection } from '@pkg/web-core/ui';
+import { PageSection, runAsyncAction } from '@pkg/web-core/ui';
 import { cn } from '@pkg/web-core/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
@@ -89,7 +89,7 @@ function ServiceSettingsPage() {
       <PageSection.Actions>
         <Button
           type="button"
-          onClick={() => void handleSaveClick()}
+          onClick={() => runAsyncAction(handleSaveClick)}
           disabled={isSaving || !config}
           className="h-9 min-w-24 gap-2 font-semibold shadow-xs cursor-pointer"
         >

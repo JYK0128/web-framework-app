@@ -8,9 +8,6 @@ import type { i18n } from 'i18next';
 import { Provider as JotaiProvider } from 'jotai';
 import type { PropsWithChildren } from 'react';
 
-import { getAuthControllerMeV1QueryKey, getAuthControllerMeV1QueryOptions } from '~/.generated/api/endpoints/auth/auth';
-import { getServiceTermsControllerGetAgreementsV1QueryKey, getServiceTermsControllerGetAgreementsV1QueryOptions } from '~/.generated/api/endpoints/service-terms/service-terms';
-import { getSystemConfigsControllerGetConfigsV1QueryOptions } from '~/.generated/api/endpoints/system-configs/system-configs';
 import { useSessionExpiration } from '~/hooks/use-session-expiration';
 import { i18nOptions } from '~/i18n/config';
 import appStylesHref from '~/styles/styles.css?url';
@@ -42,33 +39,38 @@ export const Route = createRootRouteWithContext<AppRouterContext>()({
       return { user: null, terms: [], config: null };
     }
 
+    const [authApi, termsApi, systemConfigApi] = await Promise.all([
+      import('~/.generated/api/endpoints/auth/auth'),
+      import('~/.generated/api/endpoints/service-terms/service-terms'),
+      import('~/.generated/api/endpoints/system-configs/system-configs'),
+    ]);
     const [config, user] = await Promise.all([
-      context.queryClient.fetchQuery(
-        getSystemConfigsControllerGetConfigsV1QueryOptions({ query: { staleTime: 60_000 } }),
+      context.queryClient.query(
+        systemConfigApi.getSystemConfigsControllerGetConfigsV1QueryOptions({ query: { staleTime: 60_000 } }),
       ),
-      context.queryClient.fetchQuery(
-        getAuthControllerMeV1QueryOptions({ query: { staleTime: 60_000 } }),
+      context.queryClient.query(
+        authApi.getAuthControllerMeV1QueryOptions({ query: { staleTime: 60_000 } }),
       ).catch((error: unknown) => {
         if (!(error instanceof ApplicationError) || error.status !== 401) throw error;
         return null;
       }),
     ]);
     if (!user) {
-      context.queryClient.removeQueries({ queryKey: getAuthControllerMeV1QueryKey() });
-      context.queryClient.removeQueries({ queryKey: getServiceTermsControllerGetAgreementsV1QueryKey() });
+      context.queryClient.removeQueries({ queryKey: authApi.getAuthControllerMeV1QueryKey() });
+      context.queryClient.removeQueries({ queryKey: termsApi.getServiceTermsControllerGetAgreementsV1QueryKey() });
       return { user: null, terms: [], config };
     }
 
     try {
-      const terms = await context.queryClient.fetchQuery(
-        getServiceTermsControllerGetAgreementsV1QueryOptions({ query: { staleTime: 60_000 } }),
+      const terms = await context.queryClient.query(
+        termsApi.getServiceTermsControllerGetAgreementsV1QueryOptions({ query: { staleTime: 60_000 } }),
       );
       return { user, terms: terms.items, config };
     }
     catch (error) {
       if (!(error instanceof ApplicationError) || error.status !== 401) throw error;
-      context.queryClient.removeQueries({ queryKey: getAuthControllerMeV1QueryKey() });
-      context.queryClient.removeQueries({ queryKey: getServiceTermsControllerGetAgreementsV1QueryKey() });
+      context.queryClient.removeQueries({ queryKey: authApi.getAuthControllerMeV1QueryKey() });
+      context.queryClient.removeQueries({ queryKey: termsApi.getServiceTermsControllerGetAgreementsV1QueryKey() });
       return { user: null, terms: [], config };
     }
   },

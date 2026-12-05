@@ -25,6 +25,9 @@ export class UserMetadata {
 
 @Entity({ tableName: 'user' })
 export class User extends BaseEntity {
+  @Property({ type: 'integer', default: 0 })
+  authVersion: Opt<number> = 0;
+
   @Embedded({ entity: () => UserMetadata, object: true, nullable: true })
   override metadata: Opt<UserMetadata> | null = null;
 

@@ -1,6 +1,6 @@
 import { ApplicationError } from '@pkg/shared/common';
 import { createIsomorphicFn } from '@tanstack/react-start';
-import { getRequest, getResponseHeaders } from '@tanstack/react-start/server';
+import { appendResponseHeader, getRequest } from '@tanstack/react-start/server';
 import Axios, { AxiosHeaders, type AxiosRequestConfig, isAxiosError } from 'axios';
 import type { i18n } from 'i18next';
 import { toast } from 'sonner';
@@ -77,9 +77,8 @@ export function createAxiosClient({ getI18n, silentQueryPaths, getServerOrigin }
       });
       function forwardCookies(cookies: unknown) {
         if (Array.isArray(cookies)) {
-          const headers = getResponseHeaders();
           for (const cookie of cookies) {
-            if (typeof cookie === 'string') headers.append('Set-Cookie', cookie);
+            if (typeof cookie === 'string') appendResponseHeader('Set-Cookie', cookie);
           }
         }
       }

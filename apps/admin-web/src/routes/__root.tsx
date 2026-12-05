@@ -1,7 +1,7 @@
 import { ApplicationError } from '@pkg/shared/common';
 import { I18nContext, PermissionProvider, useI18nContextValue } from '@pkg/web-core/context';
 import { useHydrationMarker } from '@pkg/web-core/hooks';
-import { GlobalLoading, ModalContainer, RouterError, RouterNotFound, SystemDialog, ThemeProvider } from '@pkg/web-core/ui';
+import { GlobalLoading, ModalContainer, RouterError, RouterNotFound, runAsyncAction, SystemDialog, ThemeProvider } from '@pkg/web-core/ui';
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from '@tanstack/react-router';
 import type { i18n } from 'i18next';
@@ -26,10 +26,10 @@ function AppRouterNotFound() {
 export const Route = createRootRouteWithContext<AppRouterContext>()({
   beforeLoad: async ({ context }) => {
     try {
-      const user = await context.queryClient.fetchQuery(
+      const user = await context.queryClient.query(
         getAuthControllerMeV1QueryOptions(),
       );
-      const terms = await context.queryClient.fetchQuery(getTermsControllerGetAgreementsV1QueryOptions());
+      const terms = await context.queryClient.query(getTermsControllerGetAgreementsV1QueryOptions());
       return { user, terms: terms.items };
     }
     catch (error) {
@@ -62,7 +62,7 @@ function RootComponent() {
       if (invalidating) return;
       invalidating = true;
       queryClient.clear();
-      void router.invalidate();
+      runAsyncAction(() => router.invalidate());
     };
     window.addEventListener('auth-session-expired', expireSession);
     return () => window.removeEventListener('auth-session-expired', expireSession);

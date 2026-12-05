@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cn } from '#.generated/shadcn/lib/utils';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input } from '#ui';
+import { runAsyncAction } from '#ui/application/feedback';
 import { FormLayout, useAppForm } from '#ui/form';
 import { Modal } from '#ui/modal';
 
@@ -676,11 +677,11 @@ export function SurveyFlowEditor({ initialFlow = initialSurveyFlow, onChange, on
               onInit={(instance) => {
                 reactFlowInstance.current = instance;
                 requestAnimationFrame(() => {
-                  void (async () => {
+                  runAsyncAction(async () => {
                     await instance.fitView({ padding: 0.22, maxZoom: 0.8 });
                     const viewport = instance.getViewport();
                     await instance.setViewport({ ...viewport, zoom: 0.8 });
-                  })();
+                  });
                 });
               }}
               onNodeDragStart={() => {
@@ -835,7 +836,7 @@ export function SurveyFlowEditor({ initialFlow = initialSurveyFlow, onChange, on
             <Modal.Body className="content-page-editor-body">
               <FormLayout
                 id="content-page-editor-form"
-                onSubmit={() => void contentEditorForm.handleSubmit()}
+                onSubmit={() => contentEditorForm.handleSubmit()}
                 className="content-page-editor-form grid gap-4 py-2"
               >
                 <contentEditorForm.AppField name="content">

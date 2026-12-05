@@ -9,6 +9,36 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary FAQ 자료에 근거한 AI 답변
+ */
+export const faqsControllerChatV1BodyQuestionMax = 1000;
+
+
+
+export const FaqsControllerChatV1Body = zod.object({
+  "question": zod.string().max(faqsControllerChatV1BodyQuestionMax)
+})
+
+export const FaqsControllerChatV1Response = zod.object({
+  "success": zod.boolean(),
+  "statusCode": zod.number(),
+  "path": zod.string(),
+  "requestId": zod.string(),
+  "timestamp": zod.string(),
+  "data": zod.object({
+  "answer": zod.string(),
+  "sources": zod.array(zod.object({
+  "id": zod.string(),
+  "category": zod.enum(['계정', '서비스 이용', '검증']),
+  "question": zod.string()
+})),
+  "needsHumanSupport": zod.boolean()
+}),
+  "message": zod.string().optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).optional()
+})
+
+/**
  * @summary 공개 FAQ 목록 조회
  */
 export const faqsControllerGetFaqsV1QueryLimitDefault = 20;

@@ -8,7 +8,9 @@
 
 export interface UpdateFaqRequestDto {
   category?: string;
+  /** @maxLength 255 */
   question?: string;
+  /** @maxLength 10000 */
   answer?: string;
   /**
      * @minimum 0

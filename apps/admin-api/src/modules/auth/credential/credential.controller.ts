@@ -1,8 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { NoStore, Public, SkipPasswordExpiry, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
+import { createAnonymousClientRateLimitTracker, createBodyIdentityRateLimitTracker } from '@pkg/server-core/http/rate-limit-tracker';
 
+import { env } from '~/env';
 import { ChangePasswordCommand } from '~/modules/auth/credential/change-password.command';
 import { ChangePasswordRequestDto } from '~/modules/auth/credential/change-password.request.dto';
 import { ChangePasswordResponseDto } from '~/modules/auth/credential/change-password.response.dto';
@@ -21,6 +24,7 @@ export class AuthCredentialController {
   constructor(private readonly commandBus: CommandBus) {}
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000, getTracker: createAnonymousClientRateLimitTracker(env.BFF_CLIENT_ID_SECRET) }, anonymousClient: { limit: 5, ttl: 60_000 } })
   @Post('password/reset/challenge')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ operationId: 'AuthController_requestPasswordReset_v1', summary: '비밀번호 재설정 요청' })
@@ -30,6 +34,7 @@ export class AuthCredentialController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000, getTracker: createBodyIdentityRateLimitTracker(env.RATE_LIMIT_IDENTITY_KEY, 'password-reset-complete', 'challengeId') }, anonymousClient: { limit: 10, ttl: 60_000 } })
   @Post('password/reset')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ operationId: 'AuthController_resetPassword_v1', summary: '비밀번호 재설정' })

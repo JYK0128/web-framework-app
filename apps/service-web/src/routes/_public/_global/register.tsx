@@ -49,7 +49,6 @@ function RegisterPage() {
   const registered = registerMutation.data && {
     email: registerMutation.variables?.data.email ?? '',
     verificationRequired: registerMutation.data.emailVerificationRequired,
-    emailQueued: requestVerificationMutation.isSuccess || registerMutation.data.verificationEmailQueued,
   };
 
   const resendVerification = () => {
@@ -60,9 +59,7 @@ function RegisterPage() {
     if (registered) {
       let statusMessage = t('app.auth.register.continue');
       if (registered.verificationRequired) {
-        statusMessage = registered.emailQueued
-          ? t('app.auth.register.verificationQueued', { email: registered.email })
-          : t('app.auth.register.verificationRequired');
+        statusMessage = t('app.auth.register.verificationRequired');
       }
 
       return (
@@ -95,7 +92,7 @@ function RegisterPage() {
       <form.AppForm>
         <FormLayout
           id="service-register-form"
-          onSubmit={() => void form.handleSubmit()}
+          onSubmit={() => form.handleSubmit()}
           className="gap-4"
         >
           <p className="text-sm text-muted-foreground">

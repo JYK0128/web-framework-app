@@ -27,7 +27,7 @@ export function AdminEmailTestCard() {
   return (
     <form.AppForm>
       <FormLayout
-        onSubmit={() => void form.handleSubmit()}
+        onSubmit={() => form.handleSubmit()}
         className="grid gap-4"
       >
         <SectionCard icon="mail" title="관리자 이메일 발송 테스트" description="저장된 관리자 SMTP 설정으로 테스트 메일을 발송합니다." variant="ghost" textSize="base">

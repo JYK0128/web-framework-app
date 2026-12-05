@@ -1,3 +1,4 @@
+import { runAsyncAction } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
@@ -14,7 +15,7 @@ export function useSessionExpiration(enabled: boolean): void {
       if (invalidating) return;
       invalidating = true;
       queryClient.clear();
-      void router.invalidate();
+      runAsyncAction(() => router.invalidate());
     };
 
     window.addEventListener('auth-session-expired', expireSession);

@@ -1,9 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PrincipalContext } from '@pkg/server-core/http/contexts';
-import { NoStore, Permissions, SkipPasswordExpiry, SkipPhoneVerification, SkipTwoFactorSetup, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
-import { ServicePermission } from '@pkg/shared';
+import { NoStore, SkipPasswordExpiry, SkipPhoneVerification, SkipTwoFactorSetup, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
 
 import { MeQuery } from '~/modules/auth/profile/me.query';
 import { MeRequestDto } from '~/modules/auth/profile/me.request.dto';
@@ -18,11 +17,9 @@ export class AuthProfileController {
     private readonly principalContext: PrincipalContext) {}
 
   @Get('me')
-  @Permissions(ServicePermission.customer.read)
   @SkipPasswordExpiry()
   @SkipPhoneVerification()
   @SkipTwoFactorSetup()
-  @ApiBearerAuth()
   @ApiOperation({ operationId: 'AuthController_me_v1', summary: '현재 로그인한 사용자 프로필 정보 조회' })
   @SwaggerApiResponse(MeResponseDto)
   async me(

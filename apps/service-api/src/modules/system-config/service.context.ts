@@ -14,10 +14,10 @@ const MaintenanceSchema = z.object({
 }).superRefine((maintenance, ctx) => {
   const { temporary, recurring } = maintenance;
   if (temporary.startAt && temporary.endAt && Date.parse(temporary.endAt) <= Date.parse(temporary.startAt)) {
-    ctx.addIssue({ code: 'custom', path: ['temporary', 'endAt'], message: '임시 점검 종료 시각은 시작 시각 이후여야 합니다.' });
+    ctx.addIssue({ code: 'custom', path: ['temporary', 'endAt'], message: 'validation.temporaryMaintenanceEndAfterStart' });
   }
   if (recurring.enabled && recurring.startTime === recurring.endTime) {
-    ctx.addIssue({ code: 'custom', path: ['recurring', 'endTime'], message: '정기 점검 시작과 종료 시각은 달라야 합니다.' });
+    ctx.addIssue({ code: 'custom', path: ['recurring', 'endTime'], message: 'validation.recurringMaintenanceTimesMustDiffer' });
   }
 });
 
@@ -31,10 +31,10 @@ export const ServiceContextSnapshotSchema = z.object({
   inquiry: z.object({ customerGreeting: z.string().trim().min(1).max(500), offlineReplyMessage: z.string().trim().min(1).max(500), unansweredThresholdMinutes: z.number().int().min(1).max(120), autoCloseHours: z.number().int().min(1).max(720) }),
 }).superRefine((config, ctx) => {
   if (config.operation.hours.openDays.length > 0 && config.operation.hours.start === config.operation.hours.end) {
-    ctx.addIssue({ code: 'custom', path: ['operation', 'hours', 'end'], message: '운영 시작과 종료 시각은 달라야 합니다.' });
+    ctx.addIssue({ code: 'custom', path: ['operation', 'hours', 'end'], message: 'validation.operationHoursMustDiffer' });
   }
   if (config.operation.hours.lunchBreak.enabled && config.operation.hours.lunchBreak.start === config.operation.hours.lunchBreak.end) {
-    ctx.addIssue({ code: 'custom', path: ['operation', 'hours', 'lunchBreak', 'end'], message: '휴게시간 시작과 종료 시각은 달라야 합니다.' });
+    ctx.addIssue({ code: 'custom', path: ['operation', 'hours', 'lunchBreak', 'end'], message: 'validation.lunchBreakTimesMustDiffer' });
   }
 });
 
@@ -43,14 +43,20 @@ export type ServiceContextSnapshot = z.infer<typeof ServiceContextSnapshotSchema
 @Injectable()
 export class ServiceContext {
   private cached: { value: ServiceContextSnapshot, expiresAt: number } | null = null;
+  private cacheGeneration = 0;
 
   constructor(private readonly kvStore: KvStore) {}
 
-  invalidateCache(): void { this.cached = null; }
+  invalidateCache(): void {
+    this.cacheGeneration++;
+    this.cached = null;
+  }
 
   async getConfig(): Promise<ServiceContextSnapshot> {
     if (this.cached && this.cached.expiresAt > Date.now()) return this.cached.value;
+    const generation = this.cacheGeneration;
     const stored = await this.kvStore.get<unknown>(SERVICE_CONTEXT_REDIS_KEY);
+    if (generation !== this.cacheGeneration) return this.getConfig();
     const result = ServiceContextSnapshotSchema.safeParse(stored);
     if (!result.success) {
       throw new ApplicationError({ code: stored ? 'SYSTEM_CONFIG_INVALID' : 'SYSTEM_CONFIG_UNAVAILABLE', status: stored ? HttpStatus.BAD_GATEWAY : HttpStatus.SERVICE_UNAVAILABLE });

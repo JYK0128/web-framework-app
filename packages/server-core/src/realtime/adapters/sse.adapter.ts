@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { Inject, Injectable, Logger, type MessageEvent, type OnModuleDestroy, type OnModuleInit, Optional } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger, type MessageEvent, type OnModuleDestroy, type OnModuleInit, Optional } from '@nestjs/common';
+import { ApplicationError } from '@pkg/shared/common';
 import { createClient } from 'redis';
 import { Observable, Subject, type Subscription } from 'rxjs';
 
@@ -38,19 +39,18 @@ export class SSEAdapter implements OnModuleInit, OnModuleDestroy {
 
     const publisher = createClient(redisOptions);
     const subscriber = publisher.duplicate();
-    publisher.on('error', (error: unknown) => this.logger.error(`SSE Redis publisher error: ${error instanceof Error ? error.message : String(error)}`));
-    subscriber.on('error', (error: unknown) => this.logger.error(`SSE Redis subscriber error: ${error instanceof Error ? error.message : String(error)}`));
+    publisher.on('error', (error: unknown) => this.logger.error(`SSE Redis publisher error. Type: ${errorType(error)}`));
+    subscriber.on('error', (error: unknown) => this.logger.error(`SSE Redis subscriber error. Type: ${errorType(error)}`));
     try {
-      await Promise.all([publisher.connect(), subscriber.connect()]);
+      const connections = await Promise.allSettled([publisher.connect(), subscriber.connect()]);
+      const failure = connections.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      if (failure) throw failure.reason;
       await subscriber.subscribe(this.channel, (payload) => this.receiveDistributed(payload));
       this.publisher = publisher;
       this.subscriber = subscriber;
     }
     catch (error) {
-      await Promise.allSettled([
-        publisher.isOpen ? publisher.quit() : Promise.resolve(),
-        subscriber.isOpen ? subscriber.quit() : Promise.resolve(),
-      ]);
+      await this.closeRedisClients(publisher, subscriber);
       throw error;
     }
   }
@@ -78,14 +78,15 @@ export class SSEAdapter implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  publish<TData extends string | object>(topic: string, event: SSEEvent<TData>): number {
+  async publish<TData extends string | object>(topic: string, event: SSEEvent<TData>): Promise<number> {
+    await this.publishDistributed(topic, event);
     const topicState = this.topics.get(topic);
     topicState?.subject.next(event);
-    this.publishDistributed(topic, event);
     return topicState?.subscriberCount ?? 0;
   }
 
-  broadcast<TData extends string | object>(event: SSEEvent<TData>): number {
+  async broadcast<TData extends string | object>(event: SSEEvent<TData>): Promise<number> {
+    await this.publishDistributed('*', event);
     let subscriberCount = 0;
 
     for (const topicState of this.topics.values()) {
@@ -93,7 +94,6 @@ export class SSEAdapter implements OnModuleInit, OnModuleDestroy {
       subscriberCount += topicState.subscriberCount;
     }
 
-    this.publishDistributed('*', event);
     return subscriberCount;
   }
 
@@ -103,34 +103,51 @@ export class SSEAdapter implements OnModuleInit, OnModuleDestroy {
       topicState.subject.complete();
     }
     this.topics.clear();
-    const closing: Promise<unknown>[] = [];
-    if (this.publisher?.isOpen) closing.push(this.publisher.quit());
-    if (this.subscriber?.isOpen) closing.push(this.subscriber.quit());
-    const results = await Promise.allSettled(closing);
-    for (const result of results) {
-      if (result.status === 'rejected') this.logger.error(`Failed to close SSE Redis connection: ${String(result.reason)}`);
+    const publisher = this.publisher;
+    const subscriber = this.subscriber;
+    this.publisher = null;
+    this.subscriber = null;
+    if (publisher && subscriber) await this.closeRedisClients(publisher, subscriber);
+  }
+
+  private async publishDistributed(topic: string, event: SSEEvent): Promise<void> {
+    if (!this.options?.sse?.redis) return;
+    if (!this.publisher?.isReady) {
+      throw new ApplicationError({ code: 'INTERNAL_SERVICE_UNAVAILABLE', status: HttpStatus.SERVICE_UNAVAILABLE });
+    }
+    const message = JSON.stringify({ origin: this.instanceId, topic, event } satisfies DistributedSSEMessage);
+    if (!message) return;
+    try {
+      await this.publisher.publish(this.channel, message);
+    }
+    catch (error) {
+      this.logger.error(`Failed to publish SSE event to Redis. Type: ${errorType(error)}`);
+      throw ApplicationError.from(error, { code: 'INTERNAL_SERVICE_UNAVAILABLE', status: HttpStatus.SERVICE_UNAVAILABLE });
     }
   }
 
-  private publishDistributed(topic: string, event: SSEEvent): void {
-    if (!this.publisher?.isOpen) return;
-    const message = JSON.stringify({ origin: this.instanceId, topic, event } satisfies DistributedSSEMessage);
-    if (!message) return;
-    void this.publisher.publish(this.channel, message).catch((error: unknown) => {
-      this.logger.error(`Failed to publish SSE event to Redis: ${error instanceof Error ? error.message : String(error)}`);
-    });
+  private async closeRedisClients(publisher: ReturnType<typeof createClient>, subscriber: ReturnType<typeof createClient>): Promise<void> {
+    const results = await Promise.allSettled([
+      publisher.isOpen ? publisher.quit() : Promise.resolve(),
+      subscriber.isOpen ? subscriber.quit() : Promise.resolve(),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') this.logger.error(`Failed to close SSE Redis connection. Type: ${errorType(result.reason)}`);
+    }
   }
 
   private receiveDistributed(payload: string): void {
-    let message: DistributedSSEMessage;
+    let value: unknown;
     try {
-      message = JSON.parse(payload) as DistributedSSEMessage;
+      value = JSON.parse(payload);
     }
     catch (error) {
-      this.logger.error(`Ignoring malformed SSE Redis message: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.error(`Ignoring malformed SSE Redis message. Type: ${errorType(error)}`);
       return;
     }
-    if (message.origin === this.instanceId || !message.event || (message.topic !== '*' && typeof message.topic !== 'string')) return;
+
+    if (!isDistributedSSEMessage(value) || value.origin === this.instanceId) return;
+    const message = value;
     if (message.topic === '*') {
       for (const topicState of this.topics.values()) topicState.subject.next(message.event);
       return;
@@ -186,4 +203,22 @@ export class SSEAdapter implements OnModuleInit, OnModuleDestroy {
       this.topics.delete(topic);
     }
   }
+}
+
+function errorType(error: unknown): string {
+  return error instanceof Error ? error.name : 'UnknownError';
+}
+
+function isDistributedSSEMessage(value: unknown): value is DistributedSSEMessage {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const message = value as Record<string, unknown>;
+  if (typeof message.origin !== 'string' || !message.origin
+    || typeof message.topic !== 'string' || !message.topic
+    || typeof message.event !== 'object' || message.event === null || Array.isArray(message.event)) return false;
+  const event = message.event as Record<string, unknown>;
+  return 'data' in event
+    && (typeof event.data === 'string' || (typeof event.data === 'object' && event.data !== null))
+    && (event.id === undefined || typeof event.id === 'string')
+    && (event.type === undefined || typeof event.type === 'string')
+    && (event.retry === undefined || (typeof event.retry === 'number' && Number.isFinite(event.retry) && event.retry >= 0));
 }

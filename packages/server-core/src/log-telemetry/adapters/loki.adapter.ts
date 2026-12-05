@@ -1,9 +1,9 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ApplicationError, jsonSafeParse, uuid, when } from '@pkg/shared/common';
-import axios from 'axios';
 import { Observable } from 'rxjs';
 
-import { normalizeLogError } from '#log-telemetry/log-normalizer';
+import { createExternalHttpClient } from '#http/external-http-client';
+import { normalizeLogError, sanitizeLogText, sanitizeLogUrl, sanitizeNormalizedLogError } from '#log-telemetry/log-normalizer';
 import { type ILogTelemetryAdapter, LOG_TELEMETRY_MODULE_OPTIONS, type LogEntry, type LogStatsResult, type LogTelemetryModuleOptions, type QueryLogOptions, type QueryLogResult } from '#log-telemetry/log-telemetry.interface';
 import { LOG_DEFAULT_LOOKBACK_MS, LOG_QUERY_DEFAULT_LIMIT, LOG_QUERY_MAX_LIMIT, LOG_QUERY_RANGE_LIMIT, LOG_WATCH_LOOKBACK_MS, LOG_WATCH_MAX_SEEN_IDS, LOG_WATCH_POLL_INTERVAL_MS, LOG_WATCH_TRIM_SEEN_IDS } from '#log-telemetry/loki.config';
 
@@ -96,28 +96,29 @@ function parseLogItem(rawJson: string, nanoTimestamp?: string): LogEntry | null 
 
   const id = parseString(obj.id) ?? parseString(obj.requestId) ?? uuid();
   const requestId = parseString(obj.requestId) ?? id;
+  const userAgent = parseString(obj.userAgent);
   const statusCode = parseNumber(obj.statusCode ?? obj.status, 200);
   const level = parseString(obj.level, 'info') ?? 'info';
   const isError = statusCode >= 400 || level === 'error';
   const responseBody = extractPayloadObject(obj.responseBody ?? obj.response);
   const errorInfo = isError
-    ? normalizeLogError(obj.errorInfo ?? obj.errorDetail ?? obj.error, responseBody)
+    ? sanitizeNormalizedLogError(normalizeLogError(obj.errorInfo ?? obj.errorDetail ?? obj.error, responseBody))
     : null;
 
   return {
     id,
     createdAt,
     method: parseString(obj.method, 'GET') ?? 'GET',
-    url: parseString(obj.url, '/') ?? '/',
+    url: sanitizeLogUrl(parseString(obj.url, '/') ?? '/'),
     statusCode,
     duration: parseNumber(obj.duration, 0),
     ip: parseString(obj.ip),
-    userAgent: parseString(obj.userAgent),
+    userAgent: userAgent ? sanitizeLogText(userAgent, 500) : null,
     level,
     emailHash: parseString(obj.emailHash),
     requestId,
-    requestBody: extractPayloadObject(obj.requestBody ?? obj.request),
-    responseBody,
+    requestBody: null,
+    responseBody: null,
     errorInfo,
     nanoTimestamp,
   };
@@ -170,7 +171,7 @@ function resolveCursorBoundary(cursor?: string): { queryEnd?: string, skipLogId:
 
 @Injectable()
 export class LokiLogTelemetryAdapter implements ILogTelemetryAdapter {
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createExternalHttpClient({ maxContentLength: 8 * 1024 * 1024 });
 
   readonly providerName = 'loki';
   private readonly logger = new Logger(LokiLogTelemetryAdapter.name);
@@ -191,6 +192,19 @@ export class LokiLogTelemetryAdapter implements ILogTelemetryAdapter {
     return `${this.appName}:HTTP`;
   }
 
+  private async request(url: URL): Promise<{ status: number, data: LokiQueryResponse }> {
+    try {
+      return await this.client.get<LokiQueryResponse>(url.toString(), {
+        headers: { Accept: 'application/json' },
+        timeout: this.timeoutMs,
+      });
+    }
+    catch (error) {
+      this.logger.error(`Loki request failed. Error type: ${error instanceof Error ? error.name : 'UnknownError'}`);
+      throw ApplicationError.from(error, { code: 'INTERNAL_SERVICE_CALL_FAILED', status: HttpStatus.BAD_GATEWAY });
+    }
+  }
+
   /**
    * Grafana Loki LogQL 쿼리 실행
    */
@@ -207,7 +221,7 @@ export class LokiLogTelemetryAdapter implements ILogTelemetryAdapter {
       url.searchParams.set('end', toNanosecondsString(end));
     }
 
-    const response = await this.client.get<LokiQueryResponse>(url.toString(), { headers: { Accept: 'application/json' }, timeout: this.timeoutMs });
+    const response = await this.request(url);
 
     if (response.status < 200 || response.status >= 300) {
       throw ApplicationError.from(new Error(`Loki query responded with HTTP ${response.status}`), { code: 'INTERNAL_SERVICE_CALL_FAILED', status: HttpStatus.BAD_GATEWAY });
@@ -235,7 +249,7 @@ export class LokiLogTelemetryAdapter implements ILogTelemetryAdapter {
     url.searchParams.set('query', metricQuery);
     url.searchParams.set('time', String(Math.floor(endMs / 1000)));
 
-    const response = await this.client.get<LokiQueryResponse>(url.toString(), { headers: { Accept: 'application/json' }, timeout: this.timeoutMs });
+    const response = await this.request(url);
 
     if (response.status < 200 || response.status >= 300) {
       throw ApplicationError.from(new Error(`Loki metric query responded with HTTP ${response.status}`), { code: 'INTERNAL_SERVICE_CALL_FAILED', status: HttpStatus.BAD_GATEWAY });
@@ -376,7 +390,7 @@ export class LokiLogTelemetryAdapter implements ILogTelemetryAdapter {
 
   private useStatsResult<T>(result: PromiseSettledResult<T>, fallback: T, label: string): T {
     if (result.status === 'fulfilled') return result.value;
-    this.logger.warn(`Loki stats query for ${label} failed; using fallback: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
+    this.logger.warn(`Loki stats query for ${label} failed; using fallback. Error type: ${result.reason instanceof Error ? result.reason.name : 'UnknownError'}`);
     return fallback;
   }
 
@@ -422,7 +436,7 @@ export class LokiLogTelemetryAdapter implements ILogTelemetryAdapter {
           }
           catch (error) {
             this.logger.warn(
-              `Loki stream poll failed: ${error instanceof Error ? error.message : String(error)}`,
+              `Loki stream poll failed. Error type: ${error instanceof Error ? error.name : 'UnknownError'}`,
             );
           }
         })();

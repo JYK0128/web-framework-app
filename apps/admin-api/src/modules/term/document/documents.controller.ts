@@ -73,6 +73,7 @@ export class TermDocumentsController {
   }
 
   @Get(':termId')
+  @Permissions(AdminPermission.terms.read)
   @ApiOperation({ summary: '게시된 약관 상세 조회', operationId: 'TermsController_getTerm_v1' })
   @SwaggerApiResponse(GetTermResponseDto)
   getTerm(@Param('termId') termId: string): Promise<GetTermResponseDto> {

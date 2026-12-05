@@ -5,9 +5,13 @@
  * Control Plane Admin API Service
  * OpenAPI spec version: 1.0.0
  */
+import type { CreateOAuthIconPresignedUrlResponseDtoFields } from './createOAuthIconPresignedUrlResponseDtoFields';
+import type { CreateOAuthIconPresignedUrlResponseDtoMethod } from './createOAuthIconPresignedUrlResponseDtoMethod';
 
 export interface CreateOAuthIconPresignedUrlResponseDto {
   uploadUrl: string;
+  method: CreateOAuthIconPresignedUrlResponseDtoMethod;
+  fields: CreateOAuthIconPresignedUrlResponseDtoFields;
   fileUrl: string;
   uploadId: string;
   expiresInSeconds: number;

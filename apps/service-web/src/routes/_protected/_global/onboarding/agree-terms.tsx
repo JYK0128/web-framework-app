@@ -128,7 +128,7 @@ function TermsOnboardingPage() {
             >
               <FormLayout
                 id="terms-onboarding-form"
-                onSubmit={() => void form.handleSubmit()}
+                onSubmit={() => form.handleSubmit()}
                 className="h-full grid grid-rows-[auto_minmax(0,1fr)] gap-3"
               >
                 <Field orientation="horizontal">

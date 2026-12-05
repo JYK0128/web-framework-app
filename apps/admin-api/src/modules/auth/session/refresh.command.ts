@@ -6,6 +6,7 @@ import type { RefreshResponseDto } from '~/modules/auth/session/refresh.response
 export class RefreshCommand extends Command<RefreshResponseDto> {
   constructor(
     public readonly input: RefreshRequestDto,
+    public readonly clientId?: string,
   ) {
     super();
   }

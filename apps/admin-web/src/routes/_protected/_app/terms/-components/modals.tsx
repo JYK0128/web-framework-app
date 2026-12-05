@@ -64,7 +64,7 @@ export function TermGroupEditorModal({ group, open, onOpenChange, close }: TermG
           <Modal.Body className="scroll-y">
             <FormLayout
               id="term-group-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-5 py-2 pr-1"
             >
               <div className="
@@ -183,7 +183,7 @@ export function TermEditorModal({ term, termGroupId, termGroupTitle, open, onOpe
           <Modal.Body className="scroll-y">
             <FormLayout
               id="term-editor-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-4 py-2 pr-1"
             >
               <div className="

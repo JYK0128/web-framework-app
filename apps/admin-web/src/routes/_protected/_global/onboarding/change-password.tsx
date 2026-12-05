@@ -58,7 +58,7 @@ function ChangePasswordOnboardingPage() {
       <form.AppForm>
         <FormLayout
           id="admin-change-password-form"
-          onSubmit={() => void form.handleSubmit()}
+          onSubmit={() => form.handleSubmit()}
           className="grid gap-4"
         >
           <p className="text-sm text-muted-foreground">

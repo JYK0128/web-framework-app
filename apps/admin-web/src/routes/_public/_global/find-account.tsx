@@ -163,7 +163,7 @@ function FindAccountPage() {
                         <idForm.AppForm>
                           <FormLayout
                             id="find-id-form"
-                            onSubmit={() => void idForm.handleSubmit()}
+                            onSubmit={() => idForm.handleSubmit()}
                             className="grid-rows-[auto_auto] gap-4"
                           >
                             <div className="grid gap-4">
@@ -231,7 +231,7 @@ function FindAccountPage() {
                         <passwordForm.AppForm>
                           <FormLayout
                             id="find-password-form"
-                            onSubmit={() => void passwordForm.handleSubmit()}
+                            onSubmit={() => passwordForm.handleSubmit()}
                             className="grid-rows-[auto_auto] gap-4"
                           >
                             <div className="grid gap-4">

@@ -88,6 +88,16 @@ export const systemConfigControllerGetConfigsV1ResponseDataOauthXOneTokenAuthMet
 export const systemConfigControllerGetConfigsV1ResponseDataOauthXOneIdTokenOnlyDefault = false;
 export const systemConfigControllerGetConfigsV1ResponseDataAdminEmailSmtpPortMax = 65535;
 
+export const systemConfigControllerGetConfigsV1ResponseDataFaqAiChatModelMax = 128;
+
+export const systemConfigControllerGetConfigsV1ResponseDataFaqAiEmbeddingModelMax = 128;
+
+export const systemConfigControllerGetConfigsV1ResponseDataFaqAiGoogleApiKeyMax = 500;
+
+export const systemConfigControllerGetConfigsV1ResponseDataFaqAiOpenaiApiKeyMax = 500;
+
+export const systemConfigControllerGetConfigsV1ResponseDataFaqAiAnthropicApiKeyMax = 500;
+
 
 
 export const SystemConfigControllerGetConfigsV1Response = zod.object({
@@ -100,8 +110,7 @@ export const SystemConfigControllerGetConfigsV1Response = zod.object({
   "webhook": zod.object({
   "cooldownMinutes": zod.number().describe('동일 문의 미응답 알림 재발송 간격 (분)'),
   "enabled": zod.boolean().describe('알림 연동 활성화 여부'),
-  "type": zod.enum(['SLACK', 'DISCORD', 'CHANNEL_TALK', 'TEAMS']).describe('웹훅 전송 채널 종류'),
-  "webhookUrl": zod.string().optional().describe('알림 수신 웹훅 URL')
+  "type": zod.enum(['SLACK', 'DISCORD', 'CHANNEL_TALK', 'TEAMS']).describe('웹훅 전송 채널 종류')
 }),
   "notification": zod.object({
   "email": zod.object({
@@ -427,6 +436,15 @@ export const SystemConfigControllerGetConfigsV1Response = zod.object({
   "smtpUser": zod.string(),
   "smtpPasswordConfigured": zod.boolean(),
   "from": zod.string()
+}),
+  "faqAi": zod.object({
+  "chatProvider": zod.enum(['google', 'openai', 'anthropic']),
+  "chatModel": zod.string().min(1).max(systemConfigControllerGetConfigsV1ResponseDataFaqAiChatModelMax),
+  "embeddingProvider": zod.enum(['google', 'openai']),
+  "embeddingModel": zod.string().min(1).max(systemConfigControllerGetConfigsV1ResponseDataFaqAiEmbeddingModelMax),
+  "googleApiKey": zod.string().max(systemConfigControllerGetConfigsV1ResponseDataFaqAiGoogleApiKeyMax),
+  "openaiApiKey": zod.string().max(systemConfigControllerGetConfigsV1ResponseDataFaqAiOpenaiApiKeyMax),
+  "anthropicApiKey": zod.string().max(systemConfigControllerGetConfigsV1ResponseDataFaqAiAnthropicApiKeyMax)
 })
 }),
   "message": zod.string().optional(),
@@ -493,6 +511,16 @@ export const systemConfigControllerUpdateConfigsV1BodyOauthXOneTokenAuthMethodDe
 export const systemConfigControllerUpdateConfigsV1BodyOauthXOneIdTokenOnlyDefault = false;
 export const systemConfigControllerUpdateConfigsV1BodyAdminEmailSmtpPortMax = 65535;
 
+export const systemConfigControllerUpdateConfigsV1BodyFaqAiChatModelMax = 128;
+
+export const systemConfigControllerUpdateConfigsV1BodyFaqAiEmbeddingModelMax = 128;
+
+export const systemConfigControllerUpdateConfigsV1BodyFaqAiGoogleApiKeyMax = 500;
+
+export const systemConfigControllerUpdateConfigsV1BodyFaqAiOpenaiApiKeyMax = 500;
+
+export const systemConfigControllerUpdateConfigsV1BodyFaqAiAnthropicApiKeyMax = 500;
+
 
 
 export const SystemConfigControllerUpdateConfigsV1Body = zod.object({
@@ -500,7 +528,7 @@ export const SystemConfigControllerUpdateConfigsV1Body = zod.object({
   "cooldownMinutes": zod.number().describe('동일 문의 미응답 알림 재발송 간격 (분)'),
   "enabled": zod.boolean().describe('알림 연동 활성화 여부'),
   "type": zod.enum(['SLACK', 'DISCORD', 'CHANNEL_TALK', 'TEAMS']).describe('웹훅 전송 채널 종류'),
-  "webhookUrl": zod.string().optional().describe('알림 수신 웹훅 URL')
+  "webhookUrl": zod.string().optional().describe('선택한 제공사의 HTTPS 웹훅 URL. 생략하면 기존 값 유지')
 }).optional(),
   "notification": zod.object({
   "email": zod.object({
@@ -826,6 +854,15 @@ export const SystemConfigControllerUpdateConfigsV1Body = zod.object({
   "smtpUser": zod.string(),
   "smtpPassword": zod.string().optional().describe('비워두면 기존 비밀번호를 유지합니다.'),
   "from": zod.string()
+}).optional(),
+  "faqAi": zod.object({
+  "chatProvider": zod.enum(['google', 'openai', 'anthropic']).optional(),
+  "chatModel": zod.string().min(1).max(systemConfigControllerUpdateConfigsV1BodyFaqAiChatModelMax).optional(),
+  "embeddingProvider": zod.enum(['google', 'openai']).optional(),
+  "embeddingModel": zod.string().min(1).max(systemConfigControllerUpdateConfigsV1BodyFaqAiEmbeddingModelMax).optional(),
+  "googleApiKey": zod.string().max(systemConfigControllerUpdateConfigsV1BodyFaqAiGoogleApiKeyMax).nullish(),
+  "openaiApiKey": zod.string().max(systemConfigControllerUpdateConfigsV1BodyFaqAiOpenaiApiKeyMax).nullish(),
+  "anthropicApiKey": zod.string().max(systemConfigControllerUpdateConfigsV1BodyFaqAiAnthropicApiKeyMax).nullish()
 }).optional()
 })
 
@@ -848,12 +885,14 @@ export const SystemConfigControllerUpdateConfigsV1Response = zod.object({
 /**
  * @summary OAuth 아이콘 업로드 URL 발급
  */
+export const systemConfigControllerCreateOAuthIconPresignedUrlV1BodyFilenameMax = 255;
+
 export const systemConfigControllerCreateOAuthIconPresignedUrlV1BodyFileSizeMax = 2097152;
 
 
 
 export const SystemConfigControllerCreateOAuthIconPresignedUrlV1Body = zod.object({
-  "filename": zod.string(),
+  "filename": zod.string().max(systemConfigControllerCreateOAuthIconPresignedUrlV1BodyFilenameMax),
   "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
   "fileSize": zod.number().max(systemConfigControllerCreateOAuthIconPresignedUrlV1BodyFileSizeMax)
 })
@@ -866,6 +905,8 @@ export const SystemConfigControllerCreateOAuthIconPresignedUrlV1Response = zod.o
   "timestamp": zod.string(),
   "data": zod.object({
   "uploadUrl": zod.string(),
+  "method": zod.enum(['POST', 'PUT']),
+  "fields": zod.record(zod.string(), zod.string()),
   "fileUrl": zod.string(),
   "uploadId": zod.string(),
   "expiresInSeconds": zod.number()

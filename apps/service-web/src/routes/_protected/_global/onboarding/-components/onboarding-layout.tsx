@@ -1,4 +1,4 @@
-import { AppIcon, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, ScreenLayout } from '@pkg/web-core/ui';
+import { AppIcon, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, runAsyncAction, ScreenLayout } from '@pkg/web-core/ui';
 import { cn } from '@pkg/web-core/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
@@ -73,7 +73,7 @@ export function OnboardingLayout({ icon, title, description, footer, children, s
             hover:text-foreground
             disabled:opacity-50
           "
-          onClick={() => void logout()}
+          onClick={() => runAsyncAction(logout)}
         >
           {logoutMutation.isPending
             ? <Loader2 className="size-3.5 animate-spin" />

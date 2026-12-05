@@ -11,9 +11,9 @@ import { authControllerCompleteTwoFactorLoginV1BodyCodeMax, authControllerComple
 import { Card, CardContent, Separator } from '~/.generated/shadcn/components/ui';
 
 export const Route = createFileRoute('/_public/_global/login/2fa')({
-  validateSearch: z.object({ callback: z.string().optional() }),
-  beforeLoad: ({ location }) => {
-    if (!location.state.twoFactorChallengeToken) throw redirect({ to: '/login', replace: true });
+  validateSearch: z.object({ callback: z.string().optional(), oauthChallenge: z.literal('1').optional() }),
+  beforeLoad: ({ location, search }) => {
+    if (!location.state.twoFactorChallengeToken && search.oauthChallenge !== '1') throw redirect({ to: '/login', replace: true });
   },
   component: TwoFactorLoginPage,
 });
@@ -26,7 +26,7 @@ function TwoFactorLoginPage() {
   const twoFactorMutation = useAuthControllerCompleteTwoFactorLoginV1();
   const digits = Math.max(authControllerCompleteTwoFactorLoginV1BodyCodeMin, Math.min(ADMIN_AUTH_POLICY_CONFIG.twoFactorDigits, authControllerCompleteTwoFactorLoginV1BodyCodeMax));
   const twoFactorChallengeToken = location.state.twoFactorChallengeToken;
-  const { callback } = Route.useSearch();
+  const { callback, oauthChallenge } = Route.useSearch();
 
   const form = useAppForm({
     defaultValues: { code: '' },
@@ -39,7 +39,7 @@ function TwoFactorLoginPage() {
       try {
         await twoFactorMutation.mutateAsync({
           data: {
-            twoFactorChallengeToken: twoFactorChallengeToken!,
+            twoFactorChallengeToken: oauthChallenge === '1' ? 'oauth-session-challenge' : twoFactorChallengeToken!,
             code: value.code,
           },
         });
@@ -76,7 +76,7 @@ function TwoFactorLoginPage() {
               <form.AppForm>
                 <FormLayout
                   id="operator-two-factor-login-form"
-                  onSubmit={() => void form.handleSubmit()}
+                  onSubmit={() => form.handleSubmit()}
                   className="h-full grid-rows-[1fr_auto] gap-6"
                 >
                   <div className="scroll-y grid gap-10 justify-center">

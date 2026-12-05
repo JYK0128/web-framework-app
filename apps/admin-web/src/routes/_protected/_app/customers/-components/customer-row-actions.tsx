@@ -1,4 +1,4 @@
-import { Action, confirm, openModal } from '@pkg/web-core/ui';
+import { Action, confirm, openModal, runAsyncAction } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Ban, CheckCircle2, Eye, FileText, KeyRound, MoreHorizontal } from 'lucide-react';
 
@@ -27,24 +27,23 @@ export function CustomerRowActions({ customer, canUpdate, onOpenDetail, onOpenMe
     await queryClient.invalidateQueries({ queryKey: getCustomersControllerListCustomersV1QueryKey() });
     onChanged?.();
   };
-  const toggleBan = () => {
-    void confirm({
+  const toggleBan = () => runAsyncAction(async () => {
+    const confirmed = await confirm({
       title: customer.banned ? '고객 정지 해제' : '고객 이용 정지',
       content: `${customer.name} 고객의 이용을 ${customer.banned ? '다시 허용' : '정지'}하시겠습니까?`,
       description: customer.banned ? '정지 상태가 해제됩니다.' : '고객은 더 이상 로그인할 수 없습니다.',
       confirmLabel: customer.banned ? '정지 해제' : '정지',
       tone: customer.banned ? 'default' : 'danger',
-    }).then(async (confirmed) => {
-      if (!confirmed) return;
-      if (customer.banned) {
-        await unbanMutation.mutateAsync({ id: customer.id });
-      }
-      else {
-        await banMutation.mutateAsync({ id: customer.id, data: {} });
-      }
-      await refresh();
     });
-  };
+    if (!confirmed) return;
+    if (customer.banned) {
+      await unbanMutation.mutateAsync({ id: customer.id });
+    }
+    else {
+      await banMutation.mutateAsync({ id: customer.id, data: {} });
+    }
+    await refresh();
+  });
 
   return (
     <div className="flex items-center justify-end gap-1">

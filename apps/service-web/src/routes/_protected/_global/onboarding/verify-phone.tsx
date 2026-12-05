@@ -2,10 +2,10 @@ import { z } from '@pkg/shared/common';
 import { Button } from '@pkg/web-core/ui';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute, useRouter } from '@tanstack/react-router';
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
-import { getAuthControllerMeV1QueryKey, useAuthControllerVerifyPhoneNumberV1 } from '~/.generated/api/endpoints/auth/auth';
+import { getAuthControllerMeV1QueryKey, useAuthControllerCreatePhoneVerificationV1, useAuthControllerVerifyPhoneNumberV1 } from '~/.generated/api/endpoints/auth/auth';
 import { browserEnv } from '~/lib/browser-env';
 
 import { OnboardingLayout } from './-components/onboarding-layout';
@@ -21,9 +21,11 @@ export const Route = createFileRoute('/_protected/_global/onboarding/verify-phon
 });
 
 function IdentityVerificationPage() {
+  const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const queryClient = useQueryClient();
   const { identityVerificationId, code, message } = Route.useSearch();
+  const createPhoneVerification = useAuthControllerCreatePhoneVerificationV1();
   const [errorMessage, setErrorMessage] = useState<string>(() => (
     code && !code.toUpperCase().includes('CANCEL') ? message || code : ''
   ));
@@ -40,6 +42,13 @@ function IdentityVerificationPage() {
   useEffect(() => {
     if ((!identityVerificationId && !code) || redirectedProcessedRef.current) return;
     redirectedProcessedRef.current = true;
+    void navigate({
+      replace: true,
+      search: (previous) => {
+        const { identityVerificationId: _identityVerificationId, code: _code, message: _message, ...search } = previous;
+        return search;
+      },
+    });
     async function processReturn() {
       try {
         if (code) {
@@ -54,18 +63,19 @@ function IdentityVerificationPage() {
       }
     }
     void processReturn();
-  }, [identityVerificationId, code, message, queryClient, router, verifyMutation]);
+  }, [identityVerificationId, code, message, queryClient, router, verifyMutation, navigate]);
 
   const startVerification = useMutation({
     onMutate: () => setErrorMessage(''),
     mutationFn: async () => {
       const { portoneStoreId: storeId, portoneChannelKey: channelKey } = browserEnv;
+      const { identityVerificationId } = await createPhoneVerification.mutateAsync({ data: {} });
 
       const redirectUrl = new URL(window.location.href);
       for (const key of ['identityVerificationId', 'code', 'message']) redirectUrl.searchParams.delete(key);
       const result = await PortOne.requestIdentityVerification({
         storeId,
-        identityVerificationId: `idv_${crypto.randomUUID()}`,
+        identityVerificationId,
         channelKey,
         windowType: { pc: 'REDIRECTION', mobile: 'REDIRECTION' },
         redirectUrl: redirectUrl.toString(),
@@ -76,6 +86,7 @@ function IdentityVerificationPage() {
         if (result.code.toUpperCase().includes('CANCEL')) return;
         throw new Error(result.message || result.code);
       }
+      if (result.identityVerificationId !== identityVerificationId) throw new Error('본인확인 요청 ID가 일치하지 않습니다.');
 
       return result;
     },

@@ -11,6 +11,8 @@ import { env } from '~/env';
 import { AdminEmailConfigDto } from '~/modules/system-config/admin-email/admin-email-config.dto';
 import { UpdateSystemConfigCommand } from '~/modules/system-config/update-system-config.command';
 import { UpdateSystemConfigResponseDto } from '~/modules/system-config/update-system-config.response.dto';
+import type { UpdateWebhookConfigDto } from '~/modules/system-config/webhook/update-webhook-config.dto';
+import { decryptWebhookConfig, encryptWebhookConfig } from '~/modules/system-config/webhook/webhook-config.crypto';
 import { WebhookConfigDto } from '~/modules/system-config/webhook/webhook-config.dto';
 
 @Injectable()
@@ -52,7 +54,7 @@ export class UpdateSystemConfigHandler implements ICommandHandler<UpdateSystemCo
         if (webhook) {
           const entity = await em.findOne(SystemConfig, { code: AdminSystemConfigCode.WEBHOOK }, { filters: false });
           if (!entity) throw new NotFoundException('Admin 웹훅 설정을 찾을 수 없습니다.');
-          entity.value = WebhookConfigDto.parse(webhook).validate();
+          entity.value = encryptWebhookConfig(this.mergeWebhookConfig(decryptWebhookConfig(entity.value), webhook));
         }
       });
       this.systemContext.invalidateCache();
@@ -79,5 +81,9 @@ export class UpdateSystemConfigHandler implements ICommandHandler<UpdateSystemCo
       }
     }
     return UpdateSystemConfigResponseDto.parse({ ok: true, updatedKeys, syncedKeys: [], unconfirmedKeys: [] });
+  }
+
+  private mergeWebhookConfig(current: WebhookConfigDto, update: UpdateWebhookConfigDto): WebhookConfigDto {
+    return WebhookConfigDto.parse({ ...current, ...update, webhookUrl: update.webhookUrl ?? current.webhookUrl }).validate();
   }
 }

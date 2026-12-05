@@ -1,5 +1,5 @@
 import type { Opt } from '@mikro-orm/core';
-import { Entity, Index, Property } from '@mikro-orm/decorators/legacy';
+import { Check, Entity, Index, Property } from '@mikro-orm/decorators/legacy';
 
 import { BaseEntity } from '~/core/database/entities/base.entity';
 
@@ -10,6 +10,7 @@ export enum EventPhase {
 }
 
 @Entity({ tableName: 'event' })
+@Check({ name: 'event_period_check', expression: '"endsAt" > "startsAt"' })
 @Index({ properties: ['publishedAt'] })
 export class Event extends BaseEntity {
   @Property({ type: 'string', length: 255 })

@@ -46,7 +46,7 @@ export function EventEditorModal({ event, readOnly = false, open, onOpenChange, 
           <Modal.Body className="scroll-y">
             <FormLayout
               id="event-editor-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-5 py-2 pr-1"
             >
               <form.AppField name="title">{(field) => <field.Input label="제목" placeholder="이벤트 제목" disabled={readOnly} required />}</form.AppField>

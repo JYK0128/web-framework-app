@@ -1,13 +1,12 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { Public, SwaggerApiResponse } from '@pkg/server-core/http/decorators';
-import type { Request } from 'express';
 
 import { FaqChatQuery } from '~/modules/faq/faq-chat.query';
 import { FaqChatRequestDto } from '~/modules/faq/faq-chat.request.dto';
 import { FaqChatResponseDto } from '~/modules/faq/faq-chat.response.dto';
+import { FaqRequestRateLimitGuard } from '~/modules/faq/faq-request-rate-limit.guard';
 import { GetFaqQuery } from '~/modules/faq/get-faq.query';
 import { GetFaqRequestDto } from '~/modules/faq/get-faq.request.dto';
 import { GetFaqResponseDto } from '~/modules/faq/get-faq.response.dto';
@@ -23,17 +22,16 @@ export class FaqsController {
 
   @ApiOperation({ summary: 'FAQ 자료에 근거한 AI 답변' })
   @SwaggerApiResponse(FaqChatResponseDto)
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseGuards(FaqRequestRateLimitGuard)
   @Post('chat')
   @HttpCode(HttpStatus.OK)
-  chat(@Req() request: Request, @Body() input: FaqChatRequestDto): Promise<FaqChatResponseDto> {
-    // Questions can contain personal details; do not retain chat text in general request logs.
-    request.body = {};
+  chat(@Body() input: FaqChatRequestDto): Promise<FaqChatResponseDto> {
     return this.queryBus.execute(new FaqChatQuery(FaqChatRequestDto.parse(input).validate()));
   }
 
   @ApiOperation({ summary: '공개 FAQ 목록 조회' })
   @SwaggerApiResponse(GetPublicFaqsResponseDto)
+  @UseGuards(FaqRequestRateLimitGuard)
   @Get()
   getFaqs(@Query() query: GetPublicFaqsRequestDto): Promise<GetPublicFaqsResponseDto> {
     return this.queryBus.execute(new GetFaqsQuery(query));

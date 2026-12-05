@@ -8,6 +8,7 @@ import { SECURITY_CONFIG } from '~/app.config';
 @ApiSchema({ name: 'OperatorCreateRequest' })
 export class CreateOperatorRequestDto extends BaseDto {
   @ApiProperty({ example: '운영자 홍길동', maxLength: 120 })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
@@ -26,6 +27,7 @@ export class CreateOperatorRequestDto extends BaseDto {
 
   @ApiPropertyOptional({ type: String, default: 'admin', example: 'admin' })
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(50)
   role = 'admin';

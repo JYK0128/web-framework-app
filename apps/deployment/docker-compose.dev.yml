@@ -17,15 +17,18 @@ services:
     working_dir: /app/apps/admin-api
     command: pnpm dev
     ports:
-      - "14000:14000"
+      - "127.0.0.1:14000:14000"
     environment:
       NODE_ENV: development
       PORT: 14000
       APP_SECRET: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
+      USER_JWT_SECRET: hG56TmQtmoiPa03Zj_yuRDtjP3ysm0lq6EqkForgnb8
+      MACHINE_JWT_SECRET: EJCXstXwhlat2mDrDFsLYb_NWXBmR6bBQfun0MZM0LQ
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/admin_db
       REDIS_URL: redis://redis:6379
       LOKI_URL: http://loki:3100
       PORTONE_API_SECRET: ${PORTONE_API_SECRET:?PORTONE_API_SECRET must be set}
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       SERVICE_API_URL: http://service-api:4000
       APP_BASE_URL: http://localhost:13000
     depends_on:
@@ -63,15 +66,18 @@ services:
     working_dir: /app/apps/service-api
     command: pnpm dev
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4001:4000"
     environment:
       NODE_ENV: development
       PORT: 4000
       APP_SECRET: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
+      USER_JWT_SECRET: xF1cOAD8D7Vd0kLoUhDJG_JdXX0q9truRC9gc5LLy8o
+      MACHINE_JWT_SECRET: EJCXstXwhlat2mDrDFsLYb_NWXBmR6bBQfun0MZM0LQ
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/service_db
       REDIS_URL: redis://redis:6379
       LOKI_URL: http://loki:3100
       PORTONE_API_SECRET: ${PORTONE_API_SECRET:?PORTONE_API_SECRET must be set}
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       ADMIN_API_URL: http://admin-api:14000
       APP_BASE_URL: http://localhost:3000
     depends_on:
@@ -113,7 +119,7 @@ services:
       - ../admin-web/.env
     command: pnpm dev
     ports:
-      - "13000:13000"
+      - "127.0.0.1:13000:13000"
     environment:
       NODE_ENV: development
       PORT: 13000
@@ -121,6 +127,7 @@ services:
       API_BASE_URL: http://admin-api:14000
       APP_BASE_URL: http://localhost:13000
       API_SPEC_URL: http://admin-api:14000/api/docs-json
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       VITE_PORTONE_STORE_ID: ${VITE_PORTONE_STORE_ID:?VITE_PORTONE_STORE_ID must be set}
       VITE_PORTONE_CHANNEL_KEY: ${VITE_PORTONE_CHANNEL_KEY:?VITE_PORTONE_CHANNEL_KEY must be set}
     depends_on:
@@ -157,13 +164,14 @@ services:
       - ../service-web/.env
     command: pnpm dev
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       NODE_ENV: development
       PORT: 3000
       APP_NAME: service
       API_BASE_URL: http://service-api:4000
       APP_BASE_URL: http://localhost:3000
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       VITE_ADMIN_WEB_URL: http://localhost:13000
       API_SPEC_URL: http://service-api:4000/api/docs-json
       VITE_PORTONE_STORE_ID: ${VITE_PORTONE_STORE_ID:?VITE_PORTONE_STORE_ID must be set}

@@ -18,11 +18,12 @@ export const Route = createFileRoute('/_public/_global/login/')({
 });
 
 function LoginPage() {
-  const { t } = useI18n();
+  const { i18n, t } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { callback } = Route.useSearch();
+  const { callback, error } = Route.useSearch();
   const destination = resolveDestination(callback);
+  const oauthErrorMessage = error && i18n.exists(`error.${error}`) ? t(`error.${error}`) : null;
   const policy = ADMIN_AUTH_POLICY_CONFIG;
   const oauthProvidersQuery = useOAuthControllerProvidersV1({ query: { enabled: policy.oauthAvailable } });
   const loginMutation = useAuthControllerLoginV1();
@@ -81,9 +82,17 @@ function LoginPage() {
             <form.AppForm>
               <FormLayout
                 id="operator-login-form"
-                onSubmit={() => void form.handleSubmit()}
+                onSubmit={() => form.handleSubmit()}
                 className="grid-cols-1 gap-4"
               >
+                {oauthErrorMessage && (
+                  <p
+                    role="alert"
+                    className="text-sm text-destructive"
+                  >
+                    {oauthErrorMessage}
+                  </p>
+                )}
                 {hasCredentialLogin && (
                   <div className="grid content-start gap-4">
                     <form.AppField name="email">

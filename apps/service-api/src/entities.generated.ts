@@ -2,17 +2,16 @@
 // Re-run `mikro-orm discovery:export` to update.
 
 import { Account, AccountMetadata } from './core/database/entities/auth/account.entity.js';
-import { BaseEntity } from '~/core/database/entities/base.entity';
+import { BaseEntity } from './core/database/entities/base.entity.js';
 import { Event } from './core/database/entities/events/event.entity.js';
+import { EventOutbox } from './core/database/entities/events/event-outbox.entity.js';
 import { Faq } from './core/database/entities/faqs/faq.entity.js';
 import { LogEntry } from './core/database/entities/logs/log-entry.entity.js';
 import { Notice } from './core/database/entities/notices/notice.entity.js';
 import { Permission } from './core/database/entities/auth.extensions/permission.entity.js';
 import { Profile } from './core/database/entities/auth/profile.entity.js';
 import { Qna } from './core/database/entities/qna/qna.entity.js';
-import { RefreshToken } from './core/database/entities/auth/refresh-token.entity.js';
 import { Role } from './core/database/entities/auth.extensions/role.entity.js';
-import { Session } from './core/database/entities/auth/session.entity.js';
 import { SupportMessage } from './core/database/entities/support/support-message.entity.js';
 import { SupportRoom } from './core/database/entities/support/support-room.entity.js';
 import { SystemConfig } from './core/database/entities/system-configs/system-config.entity.js';
@@ -29,15 +28,14 @@ export const entities = [
   AccountMetadata,
   BaseEntity,
   Event,
+  EventOutbox,
   Faq,
   LogEntry,
   Notice,
   Permission,
   Profile,
   Qna,
-  RefreshToken,
   Role,
-  Session,
   SupportMessage,
   SupportRoom,
   SystemConfig,

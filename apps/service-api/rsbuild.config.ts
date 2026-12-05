@@ -30,7 +30,7 @@ const entries = entryPoints.reduce<Record<string, { import: string, html: false 
 );
 
 export default defineConfig({
-  splitChunks: false,
+  splitChunks: {},
   source: {
     entry: {
       ...entries,

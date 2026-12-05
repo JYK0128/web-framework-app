@@ -40,7 +40,6 @@ async function save(page: Page, name = '저장') {
 test('real settings save, partial failure, response loss, retry, OAuth validation and upload authorization', async ({ page, request }, testInfo) => {
   test.setTimeout(180_000);
   await login(page);
-  console.log('Authenticated through browser login; required terms arranged through real API.');
   try {
     const baseline = await page.request.patch('/api/v1/system-config', { headers, data: {
       adminEmail: { from: 'baseline@example.com', smtpHost: '127.0.0.1', smtpPort: 1, smtpSecure: false, smtpUser: 'e2e', smtpPassword: 'isolated-test-only' },

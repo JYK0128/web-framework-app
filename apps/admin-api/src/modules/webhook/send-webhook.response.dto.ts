@@ -2,9 +2,6 @@ import { ApiProperty } from '@nestjs/swagger';
 import { BaseDto } from '@pkg/server-core/http/dto/base';
 
 export class SendWebhookResponseDto extends BaseDto {
-  @ApiProperty({ description: '쿨다운을 통과해 알림 처리 대상인지 여부' })
+  @ApiProperty({ description: '쿨다운 중복으로 거절되지 않았는지 여부. 웹훅이 비활성화된 요청은 외부 발송을 생략할 수 있음' })
   accepted!: boolean;
-
-  @ApiProperty({ description: '외부 웹훅 메시지 전송 여부' })
-  sent!: boolean;
 }

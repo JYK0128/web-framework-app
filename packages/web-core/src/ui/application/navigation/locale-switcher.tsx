@@ -5,6 +5,7 @@ import { Check, Globe } from 'lucide-react';
 import { cn } from '#.generated/shadcn/lib/utils';
 import { useI18n } from '#context/i18n';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '#ui';
+import { runAsyncAction } from '#ui/application/feedback';
 
 type LocaleSwitcherProps = {
   presentation?: 'button' | 'submenu'
@@ -28,7 +29,7 @@ export function LocaleSwitcher({ presentation = 'button' }: LocaleSwitcherProps)
     if (!hasLocalePath) return;
 
     const hash = location.hash;
-    void navigate({
+    await navigate({
       href: `/${nextLocale}${location.searchStr}${hash}`,
       replace: true,
     });
@@ -39,7 +40,7 @@ export function LocaleSwitcher({ presentation = 'button' }: LocaleSwitcherProps)
     return (
       <DropdownMenuItem
         key={locale.code}
-        onClick={() => void handleLocaleChange(locale.code)}
+        onClick={() => runAsyncAction(() => handleLocaleChange(locale.code))}
         className={cn(
           'cursor-pointer flex items-center justify-between gap-2',
           isActive && 'font-bold',

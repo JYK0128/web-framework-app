@@ -77,7 +77,7 @@ export const AdminEmailSettingsTab = forwardRef<AdminEmailSettingsTabHandle, Adm
     <emailForm.AppForm>
       <FormLayout
         id="admin-email-settings-form"
-        onSubmit={() => void emailForm.handleSubmit()}
+        onSubmit={() => emailForm.handleSubmit()}
         className="grid gap-4"
       >
         <SectionCard

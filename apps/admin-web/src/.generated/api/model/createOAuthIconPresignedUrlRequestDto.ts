@@ -8,6 +8,7 @@
 import type { CreateOAuthIconPresignedUrlRequestDtoContentType } from './createOAuthIconPresignedUrlRequestDtoContentType';
 
 export interface CreateOAuthIconPresignedUrlRequestDto {
+  /** @maxLength 255 */
   filename: string;
   contentType: CreateOAuthIconPresignedUrlRequestDtoContentType;
   /** @maximum 2097152 */

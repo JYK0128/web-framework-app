@@ -5,7 +5,7 @@ export const AUTH_MODE_KEY = 'authMode';
 export const SKIP_TWO_FACTOR_SETUP_KEY = 'skipTwoFactorSetup';
 export const SKIP_PHONE_VERIFICATION_KEY = 'skipPhoneVerification';
 // Internal reflection metadata key; it never contains a credential.
-// eslint-disable-next-line sonarjs/no-hardcoded-passwords
+
 export const SKIP_PASSWORD_EXPIRY_KEY = 'skipPasswordExpiry';
 const SWAGGER_API_OPERATION_KEY = 'swagger/apiOperation';
 

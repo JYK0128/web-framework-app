@@ -1,5 +1,5 @@
 import { DEFAULT_TIMEZONE } from '@pkg/shared/common';
-import { DataGrid, DataGridToolbar, FormLayout, openModal, SectionCard, useAppForm, useDataGrid } from '@pkg/web-core/ui';
+import { DataGrid, DataGridToolbar, FormLayout, openModal, runAsyncAction, SectionCard, useAppForm, useDataGrid } from '@pkg/web-core/ui';
 import { cn } from '@pkg/web-core/utils';
 import { format } from 'date-fns';
 import { CalendarDays, CalendarIcon, Plus } from 'lucide-react';
@@ -221,7 +221,7 @@ export const OperationsTab = forwardRef<OperationsTabHandle, OperationsTabProps>
     <opForm.AppForm>
       <FormLayout
         id="operations-form"
-        onSubmit={() => void opForm.handleSubmit()}
+        onSubmit={() => opForm.handleSubmit()}
         className="flex flex-col"
       >
         {/* 기본 운영시간 & 요일 */}
@@ -386,7 +386,7 @@ export const OperationsTab = forwardRef<OperationsTabHandle, OperationsTabProps>
           description="지정된 날짜는 고객센터 비업무일로 자동 처리됩니다."
         >
           <SectionCard.Actions>
-            <Button variant="outline" size="sm" disabled={isLoadingHolidays} onClick={() => void fetchStatutoryHolidays()}>
+            <Button variant="outline" size="sm" disabled={isLoadingHolidays} onClick={() => runAsyncAction(fetchStatutoryHolidays)}>
               {isLoadingHolidays ? '불러오는 중...' : '공휴일 자동 불러오기'}
             </Button>
           </SectionCard.Actions>

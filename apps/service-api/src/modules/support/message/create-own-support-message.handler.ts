@@ -2,48 +2,51 @@ import { HttpStatus } from '@nestjs/common';
 import { CommandHandler, type ICommandHandler } from '@nestjs/cqrs';
 import { AppEntityManager } from '@pkg/server-core/core/persistence';
 import { PrincipalContext } from '@pkg/server-core/http/contexts';
-import { RealtimeService } from '@pkg/server-core/realtime';
 import { ApplicationError } from '@pkg/shared/common';
 import { isWithinOperatingHours } from '@pkg/shared/policy';
 
 import { SupportMessage, SupportMessageSenderType, SupportRoom, SupportRoomStatus } from '~/core/database/entities/support';
+import { EventOutboxService } from '~/core/event-outbox.service';
 import { CreateOwnSupportMessageCommand } from '~/modules/support/message/create-own-support-message.command';
 import { CreateSupportMessageResponseDto } from '~/modules/support/message/create-support-message.response.dto';
 import { SupportMessageItemDto } from '~/modules/support/message/support-message-item.dto';
+import { SupportRoomRealtimeEvent } from '~/modules/support/room/support-room-realtime.event';
 import { findSupportRoom } from '~/modules/support/room/support-rooms.helpers';
 import { ServiceContext } from '~/modules/system-config/service.context';
 
 @CommandHandler(CreateOwnSupportMessageCommand)
 export class CreateOwnSupportMessageHandler implements ICommandHandler<CreateOwnSupportMessageCommand, CreateSupportMessageResponseDto> {
-  constructor(private readonly em: AppEntityManager, private readonly principal: PrincipalContext, private readonly serviceContext: ServiceContext, private readonly realtime: RealtimeService) {}
+  constructor(private readonly em: AppEntityManager, private readonly principal: PrincipalContext, private readonly serviceContext: ServiceContext, private readonly outbox: EventOutboxService) {}
   async execute({ input }: CreateOwnSupportMessageCommand): Promise<CreateSupportMessageResponseDto> {
     const roomId = input.roomId;
-    const room = await findSupportRoom(this.em, this.principal, roomId, true);
-    this.ensureOpen(room);
     const user = this.principal.ensureUser();
     const config = await this.serviceContext.getConfig();
-    const now = new Date();
-    const message = await this.createMessage(room, input.dto.content, SupportMessageSenderType.USER, user.id);
-    let autoReply: SupportMessageItemDto | undefined;
-    if (!isWithinOperatingHours(config.operation, now)) {
-      autoReply = await this.createMessage(room, config.inquiry.offlineReplyMessage, SupportMessageSenderType.SYSTEM);
-    }
-    await this.em.flush();
-    await this.realtime.emitSocket({ namespace: '/support', room: room.id }, 'support.message.created', { roomId: room.id });
-    if (autoReply) await this.realtime.emitSocket({ namespace: '/support', room: room.id }, 'support.message.created', { roomId: room.id });
-    return CreateSupportMessageResponseDto.parse(message);
+    const result = await this.em.transactional(async (em) => {
+      const room = await findSupportRoom(em, this.principal, roomId, true, true);
+      this.ensureOpen(room);
+      const now = new Date();
+      const message = this.createMessage(em, room, input.dto.content, SupportMessageSenderType.USER, user.id);
+      const hasAutoReply = !isWithinOperatingHours(config.operation, now);
+      if (hasAutoReply) this.createMessage(em, room, config.inquiry.offlineReplyMessage, SupportMessageSenderType.SYSTEM);
+      await em.flush();
+      this.outbox.enqueue(em, new SupportRoomRealtimeEvent(room.id, 'support.message.created'));
+      return { roomId: room.id, message: SupportMessageItemDto.parseEntity(message) };
+    });
+
+    await this.outbox.dispatchPendingSafely(this.em.fork());
+    return result.message;
   }
 
-  private async createMessage(room: SupportRoom, content: string, senderType: SupportMessageSenderType, senderUser?: string): Promise<SupportMessageItemDto> {
-    const message = this.em.create(SupportMessage, {
+  private createMessage(em: AppEntityManager, room: SupportRoom, content: string, senderType: SupportMessageSenderType, senderUser?: string): SupportMessage {
+    const message = em.create(SupportMessage, {
       room: room.id,
       senderUser: senderUser ?? null,
       senderType,
       content: content.trim(),
     });
     room.lastMessageAt = new Date();
-    this.em.persist(message);
-    return SupportMessageItemDto.parseEntity(message);
+    em.persist(message);
+    return message;
   }
 
   private ensureOpen(room: SupportRoom): void {

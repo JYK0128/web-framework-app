@@ -2,6 +2,8 @@
 
 조회 기준: 2026-09-28. Admin API와 Service API의 `.env`에 지정된 DB를 각각 읽기 전용 트랜잭션으로 조회했다. 비밀번호, 토큰, 웹훅 URL 등 비밀값은 출력하지 않았다. 설정 값은 `system_config` 테이블의 `value` JSONB 열에 저장된다.
 
+> 이 문서는 2026-09-28의 DB 상태 스냅샷이다. 뒤쪽 보안 설정 설명의 Express-session 드라이버 선택 가능 내용은 이후 인증 전환으로 폐기됐다. 현재 흐름은 [Admin / Service 프론트 인증 구조](./front-auth-implementation-comparison.md)를 참고한다.
+
 ## 저장 위치와 실제 현황
 
 | 영역 | DB / 테이블 | 실제 저장된 설정 코드 | 저장 형태 및 상태 |
@@ -22,13 +24,13 @@
 
 | 관리자 정책 | 코드 설정 | 적용 위치 |
 | --- | --- | --- |
-| 로그인 유지 기간 | `SECURITY_CONFIG.token.refreshIdleTimeoutMinutes`, `rememberMeDays` | JWT refresh-token family 또는 선택된 세션 드라이버의 유휴·remember-me 만료 |
-| Access token 만료 | `SECURITY_CONFIG.token.accessTokenTtlMinutes` | JWT 드라이버의 access token 발급 |
+| 로그인 유지 기간 | `SECURITY_CONFIG.token.refreshIdleTimeoutMinutes`, `rememberMeDays` | JWT refresh-token family의 유휴·remember-me 만료 |
+| Access token 만료 | `SECURITY_CONFIG.token.accessTokenTtlMinutes` | JWT access token 발급 |
 | 로그인 실패 잠금 | `SECURITY_CONFIG.lockout.maxFailureAttempts`, `lockoutDurationMinutes` | Admin 로그인 처리 |
 | 비밀번호 길이·복잡도 | `SECURITY_CONFIG.password.minLength`, `maxLength`, `maxBytes`, `requireNumbers`, `requireSpecialChar`, `requireUppercase` | 운영자 생성, 비밀번호 변경·재설정. 최대 바이트 제한은 UTF-8 기준 |
 | 관리자 2FA 의무 적용 | `SECURITY_CONFIG.twoFactor.requireForOperators` (현재 `false`) | Admin 로그인 시 전체 운영자에게 2FA 설정을 요구할지 결정. 계정에서 2FA를 켠 경우 로그인 때 인증 코드를 확인 |
 
-JWT가 현재 Admin/Service API의 기본 인증 드라이버다. `UserAuthModule`에서 `session` 드라이버를 선택할 수도 있으며, 이 경우 Express-session은 Admin/Service DB의 `session` 테이블 또는 Redis 세션 저장소를 사용한다. 세션 쿠키 이름은 `SECURITY_CONFIG.session.cookieName`, Secure·SameSite는 `SECURITY_CONFIG.cookie`에서 관리한다. `token.revokeOnLogin`은 JWT refresh-token family 동작이며 세션 드라이버에서는 사용하지 않는다.
+이 문서의 DB 스냅샷 작성 시기와 달리 현재 Admin/Service API는 Passport JWT만 사용한다. `UserAuthModule`에 세션 드라이버 선택 기능은 없고, Express-session 및 API DB 세션 저장소도 제거됐다. 웹 브라우저의 인증 상태는 TanStack Start BFF가 암호화한 HttpOnly 세션 쿠키로 보관하며 API access/refresh token은 서버 내부에서만 전달한다. 현재 구현은 [Admin / Service 프론트 인증 구조](./front-auth-implementation-comparison.md)를 기준으로 한다.
 
 기존 Service DB `security` 행 전체를 삭제하는 `Migration20260929130000_remove_security_config`가 추가됐다. 적용 전까지 DB에 과거 보안 JSON이 남아 있을 수 있지만, API 응답·수정 경로와 관리자 보안 화면에서는 더 이상 노출하지 않는다. 삭제된 DB 정책의 대응 설정은 `apps/service-api/src/app.config.ts`의 `SECURITY_CONFIG`에 있다.
 

@@ -62,7 +62,7 @@ export class KakaoMessengerDetailsDto {
   @IsString()
   plusFriendId?: string;
 
-  @ApiPropertyOptional({ description: '알림톡 발신 프로필 키', example: 'sender-key-1234567890' })
+  @ApiPropertyOptional({ description: '알림톡 발신 프로필 키', example: 'sender-key-1234567890', writeOnly: true })
   @IsOptional()
   @IsString()
   senderKey?: string;

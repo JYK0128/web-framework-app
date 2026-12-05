@@ -1,75 +1,72 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { CommandHandler, type ICommandHandler } from '@nestjs/cqrs';
-import { KvStore } from '@pkg/server-core/kv-store';
-import { WebhookService } from '@pkg/server-core/webhook';
-import { uuid } from '@pkg/shared/common';
+import { AppEntityManager } from '@pkg/server-core/core/persistence';
+import { ApplicationError } from '@pkg/shared/common';
 
+import { WebhookDeliveryOutbox } from '~/core/database/entities/webhook-delivery-outbox.entity';
 import { SystemContext } from '~/core/system.context';
-import { AdminWebhookConfigResponseDto } from '~/modules/system-config/webhook/admin-webhook-config.response.dto';
+import { WebhookConfigDto } from '~/modules/system-config/webhook/webhook-config.dto';
 import { SendWebhookCommand } from '~/modules/webhook/send-webhook.command';
 import { SendWebhookResponseDto } from '~/modules/webhook/send-webhook.response.dto';
+
+const EVENT_WEBHOOK_DEDUPE_TTL_SECONDS = 14 * 24 * 60 * 60;
 
 @Injectable()
 @CommandHandler(SendWebhookCommand)
 export class SendWebhookHandler implements ICommandHandler<SendWebhookCommand, SendWebhookResponseDto> {
-  private readonly logger = new Logger(SendWebhookHandler.name);
-
   constructor(
     private readonly systemContext: SystemContext,
-    private readonly kvStore: KvStore,
-    private readonly webhooks: WebhookService,
+    private readonly em: AppEntityManager,
   ) {}
 
   async execute({ input }: SendWebhookCommand): Promise<SendWebhookResponseDto> {
     const { webhook: configuredWebhook } = await this.systemContext.getConfig();
-    const webhook = AdminWebhookConfigResponseDto.parse(configuredWebhook).validate();
-    const cooldown = await this.acquireCooldown(input.cooldownKey, webhook.cooldownMinutes);
-    if (!cooldown.accepted) return SendWebhookResponseDto.parse({ accepted: false, sent: false });
-
-    if (!webhook.enabled || !webhook.webhookUrl.trim()) {
-      return SendWebhookResponseDto.parse({ accepted: true, sent: false });
+    const webhook = WebhookConfigDto.parse(configuredWebhook).validate();
+    if (input.alert && input.cooldownKey !== `support-unanswered:${input.alert.roomId}`) {
+      throw new ApplicationError({ code: 'BAD_REQUEST', status: HttpStatus.BAD_REQUEST });
+    }
+    const hasWebhook = webhook.enabled && Boolean(webhook.webhookUrl.trim());
+    if (!hasWebhook && !input.alert) {
+      return SendWebhookResponseDto.parse({ accepted: false });
     }
 
-    return this.send(input, webhook, cooldown.key, cooldown.token);
-  }
+    const manager = this.em.fork();
+    const accepted = await manager.transactional(async (transactionalEm) => {
+      if (input.cooldownKey) {
+        const cooldownSeconds = input.cooldownKey.startsWith('support-unanswered:')
+          ? webhook.cooldownMinutes * 60
+          : EVENT_WEBHOOK_DEDUPE_TTL_SECONDS;
+        const reserved = await transactionalEm.execute<{ key: string }[]>(`
+          insert into "webhook_cooldown" ("key", "expiresAt")
+          select ?, now() + (? * interval '1 second')
+          where not exists (
+            select 1 from "webhook_delivery_outbox"
+            where "cooldownKey" = ? and "publishedAt" is null and "failedAt" is null
+          )
+          on conflict ("key") do update
+            set "expiresAt" = excluded."expiresAt"
+          where "webhook_cooldown"."expiresAt" <= now()
+            and not exists (
+              select 1 from "webhook_delivery_outbox"
+              where "cooldownKey" = ? and "publishedAt" is null and "failedAt" is null
+            )
+          returning "key"
+        `, [input.cooldownKey, cooldownSeconds, input.cooldownKey, input.cooldownKey], 'all');
+        if (reserved.length === 0) return false;
+      }
 
-  private async acquireCooldown(
-    key: string | undefined,
-    cooldownMinutes: number,
-  ): Promise<{ accepted: false } | { accepted: true, key?: string, token?: string }> {
-    if (!key) return { accepted: true };
-
-    const cooldownKey = `admin:webhook:cooldown:${key}`;
-    const token = uuid();
-    const accepted = await this.kvStore.setIfAbsent(cooldownKey, token, cooldownMinutes * 60);
-    return accepted ? { accepted: true, key: cooldownKey, token } : { accepted: false };
-  }
-
-  private async send(
-    input: SendWebhookCommand['input'],
-    webhook: AdminWebhookConfigResponseDto,
-    cooldownKey: string | undefined,
-    cooldownToken: string | undefined,
-  ): Promise<SendWebhookResponseDto> {
-    try {
-      await this.webhooks.send({
-        type: webhook.type,
-        webhookUrl: webhook.webhookUrl.trim(),
+      transactionalEm.persist(transactionalEm.create(WebhookDeliveryOutbox, {
         title: input.title,
         text: input.text,
-      });
-      return SendWebhookResponseDto.parse({ accepted: true, sent: true });
-    }
-    catch (error) {
-      if (cooldownKey && cooldownToken) {
-        try {
-          await this.kvStore.delIfValue(cooldownKey, cooldownToken);
-        }
-        catch (cleanupError) {
-          this.logger.error(`웹훅 발송 실패 후 쿨다운 해제에 실패했습니다: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
-        }
-      }
-      throw error;
-    }
+        cooldownKey: input.cooldownKey ?? null,
+        alert: input.alert
+          ? { type: 'support.unanswered', ...input.alert, createdAt: new Date().toISOString() }
+          : null,
+      }));
+      await transactionalEm.flush();
+      return true;
+    });
+
+    return SendWebhookResponseDto.parse({ accepted });
   }
 }

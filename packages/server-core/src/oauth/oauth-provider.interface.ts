@@ -14,8 +14,8 @@ export interface OAuthProviderModuleOptions {
   requestTimeoutMs: number
   allowHttp: boolean
   encryptionKey: string
-  preventJwksRedirects?: boolean
-  httpRequest?: OAuthHttpRequest
+  preventRedirects: boolean
+  httpRequest: OAuthHttpRequest
 }
 
 export const OAUTH_PROVIDER_OPTIONS = Symbol('OAUTH_PROVIDER_OPTIONS');

@@ -1,9 +1,9 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ApplicationError } from '@pkg/shared/common';
-import axios from 'axios';
 
-import { WEBHOOK_HTTP_TIMEOUT_MS } from '#webhook/webhook.config';
+import { createWebhookHttpClient } from '#webhook/webhook.config';
 import { type IWebhookAdapter, type WebhookMessage, type WebhookNotificationLevel } from '#webhook/webhook.interface';
+import { splitWebhookText } from '#webhook/webhook-text';
 
 const LEVEL_COLORS: Record<WebhookNotificationLevel, number> = {
   info: 0x3b82f6, // Blue
@@ -13,7 +13,7 @@ const LEVEL_COLORS: Record<WebhookNotificationLevel, number> = {
 
 @Injectable()
 export class DiscordWebhookAdapter implements IWebhookAdapter {
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createWebhookHttpClient();
 
   readonly providerName = 'discord';
   private readonly logger = new Logger(DiscordWebhookAdapter.name);
@@ -37,33 +37,28 @@ export class DiscordWebhookAdapter implements IWebhookAdapter {
       }
     }
 
-    const embed: Record<string, unknown> = {
-      title: message.title,
-      description: message.text,
+    const descriptions = message.text ? splitWebhookText(message.text, 4096) : [];
+    const embeds: Record<string, unknown>[] = (descriptions.length > 0 ? descriptions : ['']).map((description, index) => ({
+      ...(index === 0 ? { title: message.title, fields } : {}),
+      ...(description ? { description } : {}),
       color,
-      fields,
-    };
+    }));
 
-    if (message.action) {
-      embed.url = message.action.url;
-    }
-
-    if (message.footer) {
-      embed.footer = { text: message.footer };
-    }
+    if (message.action) embeds[0].url = message.action.url;
+    if (message.footer) embeds.at(-1)!.footer = { text: message.footer };
 
     this.logger.log('[Discord Webhook] 웹훅 전송 요청');
     let res: { status: number, data: unknown };
     try {
-      res = await this.client.post(webhookUrl, { embeds: [embed] }, { timeout: WEBHOOK_HTTP_TIMEOUT_MS });
+      res = await this.client.post(webhookUrl, { embeds });
     }
     catch (err) {
-      this.logger.error('Discord webhook request failed.', err instanceof Error ? err.stack : String(err));
+      this.logger.error(`Discord webhook request failed. Error type: ${err instanceof Error ? err.name : 'UnknownError'}`);
       throw ApplicationError.from(err, { code: 'WEBHOOK_SEND_FAILED', status: HttpStatus.BAD_GATEWAY });
     }
 
     if (res.status < 200 || res.status >= 300) {
-      this.logger.warn(`Discord webhook responded with ${res.status}: ${typeof res.data === 'string' ? res.data : JSON.stringify(res.data)}`);
+      this.logger.warn(`Discord webhook responded with status ${res.status}`);
       throw new ApplicationError({ code: 'WEBHOOK_SEND_FAILED', status: HttpStatus.BAD_GATEWAY });
     }
 

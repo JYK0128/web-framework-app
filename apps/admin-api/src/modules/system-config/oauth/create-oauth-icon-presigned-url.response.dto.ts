@@ -7,6 +7,13 @@ export class CreateOAuthIconPresignedUrlResponseDto extends BaseDto {
   @IsString()
   uploadUrl!: string;
 
+  @ApiProperty({ enum: ['POST', 'PUT'] })
+  @IsString()
+  method!: 'POST' | 'PUT';
+
+  @ApiProperty({ type: Object, additionalProperties: { type: 'string' } })
+  fields!: Record<string, string>;
+
   @ApiProperty()
   @IsString()
   fileUrl!: string;

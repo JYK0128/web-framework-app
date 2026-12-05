@@ -11,7 +11,7 @@ export class LogoutHandler implements ICommandHandler<LogoutCommand, LogoutRespo
   constructor(@Inject(USER_AUTH_SERVICE) private readonly userAuthService: IUserAuthService) {}
 
   async execute(command: LogoutCommand): Promise<LogoutResponseDto> {
-    await this.userAuthService.logout(command.input.refreshToken);
+    await this.userAuthService.logout(command.input);
     return LogoutResponseDto.ok();
   }
 }

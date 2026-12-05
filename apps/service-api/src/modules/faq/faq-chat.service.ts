@@ -1,11 +1,9 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 import { FaqChatResponseDto, FaqChatSourceDto } from '~/modules/faq/faq-chat.response.dto';
-import { FaqEmbeddingService } from '~/modules/faq/faq-embedding.service';
+import { FaqEmbeddingService, MINIMUM_FAQ_SIMILARITY } from '~/modules/faq/faq-embedding.service';
 
 import { FaqModelClient } from './faq-model.client';
-
-const MINIMUM_FAQ_SIMILARITY = 0.35;
 
 @Injectable()
 export class FaqChatService {
@@ -15,11 +13,12 @@ export class FaqChatService {
   ) {}
 
   async answer(question: string): Promise<FaqChatResponseDto> {
-    if (!await this.model.isChatConfigured() || !await this.model.isEmbeddingConfigured()) {
+    const settings = await this.model.loadSettings();
+    if (!this.model.isChatConfigured(settings) || !this.model.isEmbeddingConfigured(settings)) {
       throw new ServiceUnavailableException('FAQ AI providers are not configured');
     }
 
-    const matches = await this.embeddings.search(question, undefined, 5);
+    const matches = await this.embeddings.search(question, undefined, 5, settings);
     const sources = matches.filter((faq) => faq.similarity >= MINIMUM_FAQ_SIMILARITY);
     if (sources.length === 0) {
       return FaqChatResponseDto.parse({
@@ -29,11 +28,12 @@ export class FaqChatService {
       });
     }
 
-    const answer = await this.model.answer(question, sources);
+    const result = await this.model.answer(question, sources, settings);
+    const usedSourceIds = new Set(result.sourceIds);
     return FaqChatResponseDto.parse({
-      answer,
-      sources: FaqChatSourceDto.parseArray(sources.map(({ id, category, question: faqQuestion }) => ({ id, category, question: faqQuestion }))),
-      needsHumanSupport: false,
+      answer: result.answer,
+      sources: FaqChatSourceDto.parseArray(sources.filter(({ id }) => usedSourceIds.has(id)).map(({ id, category, question: faqQuestion }) => ({ id, category, question: faqQuestion }))),
+      needsHumanSupport: result.needsHumanSupport,
     });
   }
 }

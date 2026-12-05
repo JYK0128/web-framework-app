@@ -1,5 +1,6 @@
 import './editor.css';
 
+import { createLogger } from '@pkg/shared/common';
 import { ClientOnly } from '@tanstack/react-router';
 import { useTheme } from 'next-themes';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -9,6 +10,8 @@ import ko from 'suneditor/langs/ko';
 
 import { cn } from '#.generated/shadcn/lib/utils';
 import { useI18n } from '#context/i18n';
+
+const logger = createLogger('rich-text-editor');
 
 export type EditorProps = Omit<WithoutChildren<'div'>, 'onChange' | 'onBlur' | 'defaultValue'> & {
   name?: string
@@ -64,6 +67,7 @@ export function Editor({
           options={options}
           theme={resolvedTheme === 'dark' ? 'dark' : ''}
           language={language}
+          loadErrorMessage={t('core.editor.loadFailed')}
           onChange={onChange}
           onBlur={onBlur}
         />
@@ -84,6 +88,7 @@ type EditorInstanceProps = {
   options?: Parameters<typeof suneditor.create>[1]
   theme: string
   language: string
+  loadErrorMessage: string
   onChange: (html: string) => void
   onBlur?: () => void
 };
@@ -93,6 +98,7 @@ function EditorInstance(props: EditorInstanceProps) {
   const editorRef = useRef<ReturnType<typeof suneditor.create> | null>(null);
   const latest = useRef(props);
   const lastValue = useRef(props.value);
+  const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     latest.current = props;
   });
@@ -100,44 +106,53 @@ function EditorInstance(props: EditorInstanceProps) {
 
   useEffect(() => {
     let disposed = false;
-    void Promise.all([import('suneditor'), import('suneditor/plugins')]).then(([{ default: factory }, { default: plugins }]) => {
-      if (disposed || !targetRef.current) return;
-      const current = latest.current;
-      const emitChange = (html: string) => {
-        lastValue.current = html;
-        latest.current.onChange(html);
-      };
-      const editor = factory.create(targetRef.current, {
-        plugins,
-        value: current.value,
-        height: current.height,
-        placeholder: current.placeholder,
-        lang: current.language.split('-')[0] === 'ko' ? ko : en,
-        theme: current.theme,
-        statusbar: false,
-        buttonList: [
-          ['undo', 'redo'],
-          ['blockStyle', 'fontSize'],
-          ['bold', 'italic', 'underline', 'strike'],
-          ['fontColor', 'backgroundColor'],
-          ['align', 'list', 'outdent', 'indent'],
-          ['table', 'link', 'image'],
-          ['removeFormat', 'codeView', 'fullScreen'],
-        ],
-        ...current.options,
-        events: {
-          ...current.options?.events,
-          onChange: ({ data }) => emitChange(data),
-          onInput: ({ frameContext }) => emitChange(frameContext.get('wysiwyg').innerHTML),
-          onBlur: () => {
-            emitChange(String(editor.$.html.get()));
-            latest.current.onBlur?.();
+    void Promise.all([import('suneditor'), import('suneditor/plugins')])
+      .then(([{ default: factory }, { default: plugins }]) => {
+        if (disposed || !targetRef.current) return;
+        const current = latest.current;
+        const emitChange = (html: string) => {
+          lastValue.current = html;
+          latest.current.onChange(html);
+        };
+        const editor = factory.create(targetRef.current, {
+          plugins,
+          value: current.value,
+          height: current.height,
+          placeholder: current.placeholder,
+          lang: current.language.split('-')[0] === 'ko' ? ko : en,
+          theme: current.theme,
+          statusbar: false,
+          buttonList: [
+            ['undo', 'redo'],
+            ['blockStyle', 'fontSize'],
+            ['bold', 'italic', 'underline', 'strike'],
+            ['fontColor', 'backgroundColor'],
+            ['align', 'list', 'outdent', 'indent'],
+            ['table', 'link', 'image'],
+            ['removeFormat', 'codeView', 'fullScreen'],
+          ],
+          ...current.options,
+          events: {
+            ...current.options?.events,
+            onChange: ({ data }) => emitChange(data),
+            onInput: ({ frameContext }) => emitChange(frameContext.get('wysiwyg').innerHTML),
+            onBlur: () => {
+              emitChange(String(editor.$.html.get()));
+              latest.current.onBlur?.();
+            },
           },
-        },
+        });
+        editorRef.current = editor;
+        setReady(true);
+      })
+      .catch((error: unknown) => {
+        if (disposed) return;
+        logger.error('Rich text editor failed to load', {
+          event: 'editor.load.failure',
+          reason: error instanceof Error ? error.name : 'UnknownError',
+        });
+        setLoadFailed(true);
       });
-      editorRef.current = editor;
-      setReady(true);
-    });
     return () => {
       disposed = true;
       editorRef.current?.destroy();
@@ -173,6 +188,19 @@ function EditorInstance(props: EditorInstanceProps) {
       editor.$.html.set(props.value);
     }
   }, [ready, props.value]);
+
+  if (loadFailed) {
+    return (
+      <div
+        role="alert"
+        className="
+          rounded-md border border-destructive p-3 text-sm text-destructive
+        "
+      >
+        {props.loadErrorMessage}
+      </div>
+    );
+  }
 
   return <textarea ref={targetRef} aria-hidden tabIndex={-1} />;
 }

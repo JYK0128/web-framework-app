@@ -1,2 +1,4 @@
 export * from './api.response';
-export { REQUEST_LOGGING_PII_HASH_KEY, RequestLoggingMiddleware } from './middlewares/request-logging.middleware';
+export * from './guards/request-peer-throttle.guard';
+export { RequestLoggingMiddleware } from './middlewares/request-logging.middleware';
+export * from './rate-limit-tracker';

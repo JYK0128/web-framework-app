@@ -47,55 +47,62 @@ export class SocketIoAdapter extends IoAdapter implements OnModuleInit, OnModule
   }
 
   async onModuleInit(): Promise<void> {
+    await this.initialize();
+  }
+
+  async initialize(): Promise<this> {
+    if (this.adapterConstructor) return this;
     if (!this.options.socketIo?.redis) {
-      return;
+      return this;
     }
 
     const { key, ...redisOptions } = this.options.socketIo.redis;
     const pubClient = createClient(redisOptions);
     const subClient = pubClient.duplicate();
-
-    pubClient.on('error', (error) => {
-      this.logger.error(`[Socket.IO] Redis publisher error: ${error instanceof Error ? error.message : String(error)}`);
-    });
-    subClient.on('error', (error) => {
-      this.logger.error(`[Socket.IO] Redis subscriber error: ${error instanceof Error ? error.message : String(error)}`);
-    });
-
-    try {
-      await Promise.all([
-        pubClient.connect(),
-        subClient.connect(),
-      ]);
-    }
-    catch (error) {
-      const cleanup = await Promise.allSettled([
-        pubClient.isOpen ? pubClient.quit() : Promise.resolve(),
-        subClient.isOpen ? subClient.quit() : Promise.resolve(),
-      ]);
-      for (const result of cleanup) {
-        if (result.status === 'rejected') {
-          this.logger.error(`Failed to clean up Socket.IO Redis connection: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
-        }
-      }
-      throw error;
-    }
+    this.registerRedisClientErrors(pubClient, subClient);
+    await this.connectRedisClients(pubClient, subClient);
 
     this.pubClient = pubClient;
     this.subClient = subClient;
     this.adapterConstructor = createAdapter(pubClient, subClient, { key });
     this.logger.log('Socket.IO Redis adapter connected successfully.');
+    return this;
   }
 
   async onModuleDestroy(): Promise<void> {
     this.namespaces.clear();
-    if (this.pubClient?.isOpen) {
-      await this.pubClient.quit();
-    }
-    if (this.subClient?.isOpen) {
-      await this.subClient.quit();
-    }
+    if (this.pubClient && this.subClient) await this.closeRedisClients(this.pubClient, this.subClient);
     this.logger.log('Socket.IO Redis adapter disconnected gracefully.');
+  }
+
+  private registerRedisClientErrors(pubClient: ReturnType<typeof createClient>, subClient: ReturnType<typeof createClient>): void {
+    pubClient.on('error', (error) => {
+      this.logger.error(`[Socket.IO] Redis publisher error. Type: ${error instanceof Error ? error.name : 'UnknownError'}`);
+    });
+    subClient.on('error', (error) => {
+      this.logger.error(`[Socket.IO] Redis subscriber error. Type: ${error instanceof Error ? error.name : 'UnknownError'}`);
+    });
+  }
+
+  private async connectRedisClients(pubClient: ReturnType<typeof createClient>, subClient: ReturnType<typeof createClient>): Promise<void> {
+    const results = await Promise.allSettled([pubClient.connect(), subClient.connect()]);
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failure) {
+      await this.closeRedisClients(pubClient, subClient);
+      throw failure.reason;
+    }
+  }
+
+  private async closeRedisClients(pubClient: ReturnType<typeof createClient>, subClient: ReturnType<typeof createClient>): Promise<void> {
+    const results = await Promise.allSettled([
+      pubClient.isOpen ? pubClient.quit() : Promise.resolve(),
+      subClient.isOpen ? subClient.quit() : Promise.resolve(),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.logger.error(`Failed to close Socket.IO Redis connection. Type: ${result.reason instanceof Error ? result.reason.name : 'UnknownError'}`);
+      }
+    }
   }
 
   registerNamespace(namespace: string, server: unknown): void {

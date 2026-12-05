@@ -2,6 +2,8 @@ import { type ArgumentMetadata, Injectable, Optional, type PipeTransform } from 
 import { sanitizeEditorHtml } from '@pkg/shared/editor';
 import sanitizeHtml, { type IOptions } from 'sanitize-html';
 
+import { isSensitiveField } from './sensitive-field';
+
 export type SanitizeHtmlOptions = IOptions;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -22,9 +24,15 @@ function sanitizeValue<T>(value: T, options?: SanitizeHtmlOptions, richTextField
   if (isPlainObject(value)) {
     const result: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value)) {
-      result[key] = richTextFields.includes(key) && typeof val === 'string'
-        ? sanitizeEditorHtml(val)
-        : sanitizeValue(val, options);
+      if (isSensitiveField(key)) {
+        result[key] = val;
+      }
+      else if (richTextFields.includes(key) && typeof val === 'string') {
+        result[key] = sanitizeEditorHtml(val);
+      }
+      else {
+        result[key] = sanitizeValue(val, options);
+      }
     }
     return result as T;
   }

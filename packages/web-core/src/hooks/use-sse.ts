@@ -22,40 +22,113 @@ export function useSSE<T>({ url, enabled = true, onEvent, onError }: UseSSEOptio
   useEffect(() => {
     if (!enabled || !url) return;
 
-    const controller = new AbortController();
-    const connect = async () => {
-      const response = await fetch(url, {
-        headers: { Accept: 'text/event-stream' },
-        credentials: 'include',
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`SSE connection failed with status ${response.status}`);
-      if (!response.body) throw new Error('SSE response body is unavailable.');
+    let disposed = false;
+    let retryCount = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
 
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = '';
-      while (!controller.signal.aborted) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += value;
-        const chunks = buffer.split('\n\n');
-        buffer = chunks.pop() ?? '';
-        for (const chunk of chunks) {
-          const event = parseEvent<T>(chunk);
-          if (event) onEventRef.current(event);
-        }
+    const scheduleReconnect = () => {
+      if (disposed || retryTimer) return;
+      const delay = Math.min(30_000, 1_000 * 2 ** Math.min(retryCount, 5));
+      retryCount += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        run();
+      }, delay);
+    };
+
+    const connect = async (): Promise<void> => {
+      if (disposed) return;
+      const currentController = new AbortController();
+      controller = currentController;
+      try {
+        const response = await fetch(url, {
+          headers: { Accept: 'text/event-stream' },
+          credentials: 'include',
+          signal: currentController.signal,
+        });
+        if (!await handleResponse(response, onErrorRef.current)) return;
+
+        const duration = await readEventStream<T>(response, currentController.signal, (event) => onEventRef.current(event));
+        if (disposed || currentController.signal.aborted) return;
+        if (duration >= 30_000) retryCount = 0;
+        scheduleReconnect();
+      }
+      finally {
+        if (controller === currentController) controller = undefined;
+        if (!currentController.signal.aborted) currentController.abort();
       }
     };
 
-    void connect().catch((error: unknown) => {
-      if (!controller.signal.aborted) onErrorRef.current?.(error);
-    });
-    return () => controller.abort();
+    function run(): void {
+      void connect().catch((error: unknown) => {
+        if (!disposed && !controller?.signal.aborted) {
+          onErrorRef.current?.(error);
+          scheduleReconnect();
+        }
+      });
+    }
+
+    run();
+    return () => {
+      disposed = true;
+      controller?.abort();
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [enabled, url]);
 }
 
+async function readEventStream<T>(response: Response, signal: AbortSignal, onEvent: (event: ServerSentEvent<T>) => void): Promise<number> {
+  if (!response.body) throw new Error('SSE response body is unavailable.');
+  const connectedAt = Date.now();
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const eventBoundary = /(?:\r\n|\n|\r)(?:\r\n|\n|\r)/;
+  let buffer = '';
+
+  try {
+    while (!signal.aborted) {
+      let result: ReadableStreamReadResult<string>;
+      try {
+        result = await reader.read();
+      }
+      catch (error) {
+        const duration = Date.now() - connectedAt;
+        if (duration >= 30_000) return duration;
+        throw error;
+      }
+      const { done, value } = result;
+      if (done) return Date.now() - connectedAt;
+      buffer += value;
+      let boundary: RegExpExecArray | null;
+      while ((boundary = eventBoundary.exec(buffer))) {
+        const chunk = buffer.slice(0, boundary.index);
+        buffer = buffer.slice(boundary.index + boundary[0].length);
+        const event = parseEvent<T>(chunk);
+        if (event) onEvent(event);
+      }
+    }
+  }
+  finally {
+    reader.releaseLock();
+  }
+
+  return 0;
+}
+
+async function handleResponse(response: Response, onError?: (error: unknown) => void): Promise<boolean> {
+  if (response.status === 204) return false;
+  if (response.status === 401 || response.status === 403) {
+    await response.body?.cancel();
+    onError?.(new Error(`SSE connection failed with status ${response.status}`));
+    if (response.status === 401) window.dispatchEvent(new Event('auth-session-expired'));
+    return false;
+  }
+  if (!response.ok) throw new Error(`SSE connection failed with status ${response.status}`);
+  return true;
+}
+
 function parseEvent<T>(chunk: string): ServerSentEvent<T> | undefined {
-  const lines = chunk.split(/\r?\n/);
+  const lines = chunk.split(/\r\n|\r|\n/);
   let type = 'message';
   let id: string | undefined;
   const data: string[] = [];
@@ -65,5 +138,13 @@ function parseEvent<T>(chunk: string): ServerSentEvent<T> | undefined {
     else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
   }
   if (data.length === 0) return undefined;
-  return { type, id, data: JSON.parse(data.join('\n')) as T };
+  const rawData = data.join('\n');
+  let parsedData: T;
+  try {
+    parsedData = JSON.parse(rawData) as T;
+  }
+  catch {
+    parsedData = rawData as T;
+  }
+  return { type, id, data: parsedData };
 }

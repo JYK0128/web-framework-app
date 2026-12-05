@@ -31,8 +31,7 @@ export const AuthControllerRegisterV1Response = zod.object({
   "requestId": zod.string(),
   "timestamp": zod.string(),
   "data": zod.object({
-  "emailVerificationRequired": zod.boolean(),
-  "verificationEmailQueued": zod.boolean()
+  "emailVerificationRequired": zod.boolean()
 }),
   "message": zod.string().optional(),
   "meta": zod.record(zod.string(), zod.unknown()).optional()
@@ -101,9 +100,17 @@ export const AuthControllerRequestEmailVerificationV1Response = zod.object({
 /**
  * @summary 관리자 이메일 인증 완료
  */
+export const authControllerVerifyEmailV1BodyChallengeIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+export const authControllerVerifyEmailV1BodyTokenMin = 43;
+export const authControllerVerifyEmailV1BodyTokenMax = 43;
+
+
+export const authControllerVerifyEmailV1BodyTokenRegExp = new RegExp('^[A-Za-z0-9_-]{43}$');
+
+
 export const AuthControllerVerifyEmailV1Body = zod.object({
-  "challengeId": zod.string(),
-  "token": zod.string()
+  "challengeId": zod.uuid().regex(authControllerVerifyEmailV1BodyChallengeIdRegExp),
+  "token": zod.string().min(authControllerVerifyEmailV1BodyTokenMin).max(authControllerVerifyEmailV1BodyTokenMax).regex(authControllerVerifyEmailV1BodyTokenRegExp)
 })
 
 export const AuthControllerVerifyEmailV1Response = zod.object({
@@ -143,14 +150,20 @@ export const AuthControllerRequestPasswordResetV1Response = zod.object({
 /**
  * @summary 비밀번호 재설정
  */
+export const authControllerResetPasswordV1BodyChallengeIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+export const authControllerResetPasswordV1BodyTokenMin = 43;
+export const authControllerResetPasswordV1BodyTokenMax = 43;
+
+
+export const authControllerResetPasswordV1BodyTokenRegExp = new RegExp('^[A-Za-z0-9_-]{43}$');
 export const authControllerResetPasswordV1BodyNewPasswordMin = 8;
 export const authControllerResetPasswordV1BodyNewPasswordMax = 256;
 
 
 
 export const AuthControllerResetPasswordV1Body = zod.object({
-  "challengeId": zod.string(),
-  "token": zod.string(),
+  "challengeId": zod.uuid().regex(authControllerResetPasswordV1BodyChallengeIdRegExp),
+  "token": zod.string().min(authControllerResetPasswordV1BodyTokenMin).max(authControllerResetPasswordV1BodyTokenMax).regex(authControllerResetPasswordV1BodyTokenRegExp),
   "newPassword": zod.string().min(authControllerResetPasswordV1BodyNewPasswordMin).max(authControllerResetPasswordV1BodyNewPasswordMax)
 })
 
@@ -192,6 +205,26 @@ export const AuthControllerChangePasswordV1Response = zod.object({
   "timestamp": zod.string(),
   "data": zod.object({
   "ok": zod.boolean()
+}),
+  "message": zod.string().optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).optional()
+})
+
+/**
+ * @summary 현재 계정에 본인확인 ID 발급
+ */
+export const AuthControllerCreatePhoneVerificationV1Body = zod.looseObject({
+
+})
+
+export const AuthControllerCreatePhoneVerificationV1Response = zod.object({
+  "success": zod.boolean(),
+  "statusCode": zod.number(),
+  "path": zod.string(),
+  "requestId": zod.string(),
+  "timestamp": zod.string(),
+  "data": zod.object({
+  "identityVerificationId": zod.string()
 }),
   "message": zod.string().optional(),
   "meta": zod.record(zod.string(), zod.unknown()).optional()
@@ -252,6 +285,22 @@ export const AuthControllerMeV1Response = zod.object({
 })
 
 /**
+ * @summary Socket.IO 연결 티켓 발급
+ */
+export const AuthControllerSocketTokenV1Response = zod.object({
+  "success": zod.boolean(),
+  "statusCode": zod.number(),
+  "path": zod.string(),
+  "requestId": zod.string(),
+  "timestamp": zod.string(),
+  "data": zod.object({
+  "socketToken": zod.string().describe('60초 동안만 사용할 수 있는 Socket.IO 전용 티켓')
+}),
+  "message": zod.string().optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).optional()
+})
+
+/**
  * @summary 운영자 로그인
  */
 export const authControllerLoginV1BodyRememberMeDefault = false;
@@ -282,7 +331,7 @@ export const AuthControllerLoginV1Response = zod.object({
  * @summary 로그인 토큰 갱신
  */
 export const AuthControllerRefreshV1Body = zod.object({
-  "refreshToken": zod.string().optional().describe('모바일\/외부 클라이언트용 Refresh Token (웹 브라우저는 HttpOnly 쿠키 사용 시 생략 가능)')
+  "refreshToken": zod.string().optional().describe('웹 브라우저 요청은 BFF가 암호화 세션에서 토큰을 읽어 body로 전달합니다. 모바일\/외부 클라이언트는 직접 전달해야 합니다.')
 })
 
 export const AuthControllerRefreshV1Response = zod.object({
@@ -303,7 +352,8 @@ export const AuthControllerRefreshV1Response = zod.object({
  * @summary 운영자 로그아웃
  */
 export const AuthControllerLogoutV1Body = zod.object({
-  "refreshToken": zod.string().optional().describe('모바일\/외부 클라이언트용 Refresh Token (웹 브라우저는 HttpOnly 쿠키 사용 시 생략 가능)')
+  "refreshToken": zod.string().optional().describe('웹 브라우저 요청은 BFF가 암호화 세션에서 토큰을 읽어 body로 전달합니다. 모바일\/외부 클라이언트는 직접 전달해야 합니다.'),
+  "accessToken": zod.string().optional().describe('BFF가 암호화 세션에서 전달하는 서명된 액세스 토큰입니다.')
 })
 
 export const AuthControllerLogoutV1Response = zod.object({
@@ -328,7 +378,7 @@ export const authControllerCompleteTwoFactorLoginV1BodyCodeMax = 6;
 
 
 export const AuthControllerCompleteTwoFactorLoginV1Body = zod.object({
-  "twoFactorChallengeToken": zod.string().describe('비밀번호 확인 후 발급된 일회성 로그인 챌린지 토큰'),
+  "twoFactorChallengeToken": zod.uuid().describe('비밀번호 확인 후 발급된 일회성 로그인 챌린지 토큰'),
   "code": zod.string().min(authControllerCompleteTwoFactorLoginV1BodyCodeMin).max(authControllerCompleteTwoFactorLoginV1BodyCodeMax)
 })
 
@@ -393,6 +443,15 @@ export const AuthControllerEnableTwoFactorV1Response = zod.object({
 /**
  * @summary 2단계 인증 끄기
  */
+export const authControllerDisableTwoFactorV1BodyCodeMin = 6;
+export const authControllerDisableTwoFactorV1BodyCodeMax = 6;
+
+
+
+export const AuthControllerDisableTwoFactorV1Body = zod.object({
+  "code": zod.string().min(authControllerDisableTwoFactorV1BodyCodeMin).max(authControllerDisableTwoFactorV1BodyCodeMax)
+})
+
 export const AuthControllerDisableTwoFactorV1Response = zod.object({
   "success": zod.boolean(),
   "statusCode": zod.number(),
@@ -448,9 +507,15 @@ export const OAuthControllerCallbackV1Params = zod.object({
   "providerId": zod.string()
 })
 
+export const oAuthControllerCallbackV1BodyCodeMax = 4096;
+
+export const oAuthControllerCallbackV1BodyStateMax = 128;
+
+
+
 export const OAuthControllerCallbackV1Body = zod.object({
-  "code": zod.string(),
-  "state": zod.string()
+  "code": zod.string().max(oAuthControllerCallbackV1BodyCodeMax),
+  "state": zod.string().max(oAuthControllerCallbackV1BodyStateMax)
 })
 
 export const OAuthControllerCallbackV1Response = zod.object({
@@ -460,8 +525,11 @@ export const OAuthControllerCallbackV1Response = zod.object({
   "requestId": zod.string(),
   "timestamp": zod.string(),
   "data": zod.object({
-  "accessToken": zod.string(),
-  "refreshToken": zod.string(),
+  "requiresTwoFactor": zod.boolean().describe('OAuth 로그인 후 2단계 인증이 필요한지 여부'),
+  "twoFactorChallengeToken": zod.string().optional().describe('2단계 인증을 완료할 때 사용할 일회성 챌린지'),
+  "challengeTtlSeconds": zod.number().optional().describe('2단계 인증 챌린지 만료 시간(초)'),
+  "accessToken": zod.string().optional(),
+  "refreshToken": zod.string().optional(),
   "returnTo": zod.string().describe('로그인 후 이동할 같은 출처의 경로')
 }),
   "message": zod.string().optional(),

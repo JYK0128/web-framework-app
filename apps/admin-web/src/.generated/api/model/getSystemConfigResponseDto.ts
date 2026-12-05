@@ -6,13 +6,15 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { AdminEmailConfigResponseDto } from './adminEmailConfigResponseDto';
+import type { AdminWebhookConfigResponseDto } from './adminWebhookConfigResponseDto';
+import type { FaqAiSettingsDto } from './faqAiSettingsDto';
 import type { NotificationConfigDto } from './notificationConfigDto';
 import type { OAuthConfigDto } from './oAuthConfigDto';
-import type { WebhookConfigDto } from './webhookConfigDto';
 
 export interface GetSystemConfigResponseDto {
-  webhook: WebhookConfigDto;
+  webhook: AdminWebhookConfigResponseDto;
   notification: NotificationConfigDto;
   oauth: OAuthConfigDto;
   adminEmail: AdminEmailConfigResponseDto;
+  faqAi: FaqAiSettingsDto;
 }

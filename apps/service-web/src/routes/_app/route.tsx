@@ -1,17 +1,16 @@
 import { ServicePermission } from '@pkg/shared';
 import { useI18n, usePermissions } from '@pkg/web-core/context';
-import { AppLayout as AppLayoutParts, BrandLogo, Button, buttonVariants, LocaleSwitcher, Navigation, type NavigationItem, ProfileDropdown, ThemeToggle } from '@pkg/web-core/ui';
-import { useQueryClient } from '@tanstack/react-query';
-import { createFileRoute, Link, Outlet, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
+import { AppLayout as AppLayoutParts, BrandLogo, Button, buttonVariants, LocaleSwitcher, Navigation, type NavigationItem, ThemeToggle } from '@pkg/web-core/ui';
+import { createFileRoute, Link, Outlet, useLocation } from '@tanstack/react-router';
 import { LogIn, Menu } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 
-import { useAuthControllerLogoutV1 } from '~/.generated/api/endpoints/auth/auth';
 import type { MeResponse } from '~/.generated/api/model';
 import { browserEnv } from '~/lib/browser-env';
 
-import { FaqChatWidget } from './-components/faq-chat-widget';
-import { ServiceNotifications } from './-components/service-notifications';
+import { ChatbotWidget } from './-components/chatbot-widget';
+
+const AuthenticatedControls = lazy(() => import('./-components/authenticated-controls').then((module) => ({ default: module.AuthenticatedControls })));
 
 const adminWebUrl = browserEnv.adminWebUrl;
 
@@ -29,10 +28,6 @@ function ServiceAppLayout({ children, user }: { children: ReactNode, user: MeRes
   const { t } = useI18n();
   const permissions = usePermissions();
   const location = useLocation();
-  const navigate = useNavigate();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const logoutMutation = useAuthControllerLogoutV1();
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
   const navigationContainerRef = useRef<HTMLDivElement>(null);
   const navigationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -60,20 +55,9 @@ function ServiceAppLayout({ children, user }: { children: ReactNode, user: MeRes
     window.addEventListener('pointerdown', closeOnOutsidePointer);
     return () => window.removeEventListener('pointerdown', closeOnOutsidePointer);
   }, [isNavigationOpen]);
-  const logout = async () => {
-    try {
-      await logoutMutation.mutateAsync({ data: {} });
-    }
-    finally {
-      queryClient.clear();
-      await navigate({ to: '/', replace: true });
-      await router.invalidate();
-    }
-  };
-
   return (
     <AppLayoutParts.Root className="flex-col">
-      <FaqChatWidget />
+      <ChatbotWidget userId={user?.id ?? null} />
       <AppLayoutParts.Main>
         <AppLayoutParts.Header className="
           relative z-50 shrink-0 bg-background/95 backdrop-blur-sm
@@ -136,15 +120,11 @@ function ServiceAppLayout({ children, user }: { children: ReactNode, user: MeRes
               <div className="lg:hidden">
                 <ThemeToggle />
               </div>
-              {user && <ServiceNotifications userId={user.id} canAccessSupport={permissions?.includes(ServicePermission.support.read.code) === true} />}
               {user
                 ? (
-                  <ProfileDropdown
-                    user={user}
-                    logoutPending={logoutMutation.isPending}
-                    onProfile={() => void navigate({ to: '/profile' })}
-                    onLogout={() => void logout()}
-                  />
+                  <Suspense fallback={null}>
+                    <AuthenticatedControls user={user} canAccessSupport={permissions?.includes(ServicePermission.support.read.code) === true} />
+                  </Suspense>
                 )
                 : (
                   <Link

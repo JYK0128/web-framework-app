@@ -16,11 +16,6 @@ export class SystemConfigSeeder extends Seeder {
         value: { enabled: false, type: 'SLACK', cooldownMinutes: 10, webhookUrl: '' },
         description: '문의 운영자 알림 웹훅 설정',
       },
-      {
-        code: AdminSystemConfigCode.OAUTH,
-        value: {},
-        description: '운영자 OAuth 로그인 공급자 설정',
-      },
     ];
     for (const input of configs) {
       const existing = await em.findOne(SystemConfig, { code: input.code }, { filters: false });

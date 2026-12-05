@@ -14,7 +14,7 @@ export class RefreshHandler implements ICommandHandler<RefreshCommand, RefreshRe
   ) {}
 
   async execute(command: RefreshCommand): Promise<RefreshResponseDto> {
-    const result = await this.authService.refresh({ refreshToken: command.input.refreshToken });
+    const result = await this.authService.refresh({ refreshToken: command.input.refreshToken, clientId: command.clientId });
     return RefreshResponseDto.parse({
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,

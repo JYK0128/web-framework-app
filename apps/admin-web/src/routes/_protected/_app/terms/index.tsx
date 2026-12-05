@@ -1,4 +1,4 @@
-import { Action, confirm, DataGrid, DataGridToolbar, DataTablePagination, openModal, PageSection, SectionCard, SideMainLayout, useDataGrid } from '@pkg/web-core/ui';
+import { Action, confirm, DataGrid, DataGridToolbar, DataTablePagination, openModal, PageSection, runAsyncAction, SectionCard, SideMainLayout, useDataGrid } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { createColumnHelper, type SortingState } from '@tanstack/react-table';
@@ -198,7 +198,7 @@ function TermsManagementPage() {
                   render={(
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" disabled={term.isPublished} onClick={() => void handleDeleteTerm(term)}>
+                      <DropdownMenuItem variant="destructive" disabled={term.isPublished} onClick={() => runAsyncAction(() => handleDeleteTerm(term))}>
                         <Trash2 className="size-4" />
                         삭제
                       </DropdownMenuItem>
@@ -253,7 +253,7 @@ function TermsManagementPage() {
                     setPage(1);
                   }}
                   onEdit={canUpdate ? openGroupEditor : undefined}
-                  onDelete={canDelete ? (group) => void handleDeleteGroup(group) : undefined}
+                  onDelete={canDelete ? (group) => runAsyncAction(() => handleDeleteGroup(group)) : undefined}
                 />
               </SectionCard.Content>
             </SectionCard>

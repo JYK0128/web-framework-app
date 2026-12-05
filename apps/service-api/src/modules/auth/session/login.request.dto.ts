@@ -9,7 +9,7 @@ import { Account, User } from '~/core/database/entities/auth';
 export class LoginRequestDto extends EntityDto(User, Account) {
   @ApiProperty({ type: String, format: 'email', example: 'user@test.com' })
   @ToLowerCase()
-  @IsEmail({}, { message: '올바른 이메일 형식을 입력해주세요.' })
+  @IsEmail()
   @IsNotEmpty()
   email!: string;
 

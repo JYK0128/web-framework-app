@@ -5,21 +5,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-interface OAuthProviderValidationConfig {
-  enabled?: unknown
-  idTokenOnly?: unknown
-  clientId?: unknown
-  clientSecret?: unknown
-  authorizeUrl?: unknown
-  tokenUrl?: unknown
-  userInfoUrl?: unknown
-  jwksUrl?: unknown
-  issuer?: unknown
-}
-
-export function getOAuthProviderConfigurationIssues(config: OAuthProviderValidationConfig, allowHttp: boolean): string[] {
-  const idTokenOnly = config.idTokenOnly === true;
+export function getOAuthProviderConfigurationIssues(value: unknown, allowHttp: boolean): string[] {
+  if (!isRecord(value)) return ['provider'];
+  const config = value;
   const values: Record<string, unknown> = {
+    name: config.name,
     clientId: config.clientId,
     clientSecret: config.clientSecret,
     authorizeUrl: config.authorizeUrl,
@@ -27,18 +17,49 @@ export function getOAuthProviderConfigurationIssues(config: OAuthProviderValidat
     userInfoUrl: config.userInfoUrl,
     jwksUrl: config.jwksUrl,
     issuer: config.issuer,
+    scope: config.scope,
+    iconUrl: config.iconUrl,
+    brandColor: config.brandColor,
+    brandTextColor: config.brandTextColor,
+    userIdPath: config.userIdPath,
+    emailPath: config.emailPath,
+    namePath: config.namePath,
+    emailVerifiedPath: config.emailVerifiedPath,
   };
-  const requiredFields = [
+  return [...new Set([
+    ...getFieldTypeIssues(config, values),
+    ...getRequiredFieldIssues(config, values),
+    ...getUrlIssues(config, values, allowHttp),
+  ])];
+}
+
+function getFieldTypeIssues(config: Record<string, unknown>, values: Record<string, unknown>): string[] {
+  const optionalStringFields = Object.keys(values);
+  const issues = optionalStringFields.filter((field) => values[field] !== undefined && typeof values[field] !== 'string');
+  if (config.enabled !== undefined && typeof config.enabled !== 'boolean') issues.push('enabled');
+  if (config.idTokenOnly !== undefined && typeof config.idTokenOnly !== 'boolean') issues.push('idTokenOnly');
+  if (config.tokenAuthMethod !== undefined && config.tokenAuthMethod !== 'client_secret_post' && config.tokenAuthMethod !== 'client_secret_basic') {
+    issues.push('tokenAuthMethod');
+  }
+  return issues;
+}
+
+function getRequiredFieldIssues(config: Record<string, unknown>, values: Record<string, unknown>): string[] {
+  if (config.enabled !== true) return [];
+  const fields = [
     'clientId',
     'clientSecret',
     'authorizeUrl',
     'tokenUrl',
-    ...(idTokenOnly ? ['jwksUrl', 'issuer'] : ['userInfoUrl']),
+    ...(config.idTokenOnly === true ? ['jwksUrl', 'issuer'] : ['userInfoUrl']),
   ];
-  const urlFields = ['authorizeUrl', 'tokenUrl', ...(idTokenOnly ? ['jwksUrl', 'issuer'] : ['userInfoUrl'])];
-  const allowedProtocols = allowHttp ? ['https:', 'http:'] : ['https:'];
-  const issues = requiredFields.filter((field) => !isNonEmptyString(values[field]));
+  return fields.filter((field) => !isNonEmptyString(values[field]));
+}
 
+function getUrlIssues(config: Record<string, unknown>, values: Record<string, unknown>, allowHttp: boolean): string[] {
+  const urlFields = ['authorizeUrl', 'tokenUrl', ...(config.idTokenOnly === true ? ['jwksUrl', 'issuer'] : ['userInfoUrl'])];
+  const allowedProtocols = allowHttp ? ['https:', 'http:'] : ['https:'];
+  const issues: string[] = [];
   for (const field of urlFields) {
     const value = values[field];
     if (typeof value !== 'string' || !value.trim()) continue;
@@ -50,20 +71,18 @@ export function getOAuthProviderConfigurationIssues(config: OAuthProviderValidat
       issues.push(field);
     }
   }
-
-  return [...new Set(issues)];
+  return issues;
 }
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-export function assertEnabledOAuthProvidersAreConfigured(value: unknown, allowHttp: boolean): void {
+export function assertOAuthProviderConfigurationsAreValid(value: unknown, allowHttp: boolean): void {
   if (!isRecord(value)) return;
 
   const invalidProviders: { providerId: string, fields: string[] }[] = [];
   for (const [providerId, provider] of Object.entries(value)) {
-    if (!isRecord(provider) || provider.enabled !== true) continue;
     const fields = getOAuthProviderConfigurationIssues(provider, allowHttp);
     if (fields.length > 0) invalidProviders.push({ providerId, fields });
   }

@@ -51,6 +51,10 @@ export const FaqsControllerListFaqsV1Response = zod.object({
   "meta": zod.record(zod.string(), zod.unknown()).optional()
 })
 
+export const faqsControllerCreateFaqV1BodyQuestionMax = 255;
+
+export const faqsControllerCreateFaqV1BodyAnswerMax = 10000;
+
 export const faqsControllerCreateFaqV1BodySortOrderMin = 0;
 export const faqsControllerCreateFaqV1BodySortOrderMax = 999999;
 
@@ -58,8 +62,8 @@ export const faqsControllerCreateFaqV1BodyIsPublishedDefault = true;
 
 export const FaqsControllerCreateFaqV1Body = zod.object({
   "category": zod.string(),
-  "question": zod.string(),
-  "answer": zod.string(),
+  "question": zod.string().max(faqsControllerCreateFaqV1BodyQuestionMax),
+  "answer": zod.string().max(faqsControllerCreateFaqV1BodyAnswerMax),
   "sortOrder": zod.number().min(faqsControllerCreateFaqV1BodySortOrderMin).max(faqsControllerCreateFaqV1BodySortOrderMax),
   "isPublished": zod.boolean().default(faqsControllerCreateFaqV1BodyIsPublishedDefault)
 })
@@ -88,6 +92,10 @@ export const FaqsControllerUpdateFaqV1Params = zod.object({
   "id": zod.string()
 })
 
+export const faqsControllerUpdateFaqV1BodyQuestionMax = 255;
+
+export const faqsControllerUpdateFaqV1BodyAnswerMax = 10000;
+
 export const faqsControllerUpdateFaqV1BodySortOrderMin = 0;
 export const faqsControllerUpdateFaqV1BodySortOrderMax = 999999;
 
@@ -95,8 +103,8 @@ export const faqsControllerUpdateFaqV1BodySortOrderMax = 999999;
 
 export const FaqsControllerUpdateFaqV1Body = zod.object({
   "category": zod.string().optional(),
-  "question": zod.string().optional(),
-  "answer": zod.string().optional(),
+  "question": zod.string().max(faqsControllerUpdateFaqV1BodyQuestionMax).optional(),
+  "answer": zod.string().max(faqsControllerUpdateFaqV1BodyAnswerMax).optional(),
   "sortOrder": zod.number().min(faqsControllerUpdateFaqV1BodySortOrderMin).max(faqsControllerUpdateFaqV1BodySortOrderMax).optional(),
   "isPublished": zod.boolean().optional()
 })

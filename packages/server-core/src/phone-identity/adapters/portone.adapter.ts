@@ -1,7 +1,8 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ApplicationError, TimeUtil, withRetry } from '@pkg/shared/common';
-import axios from 'axios';
 import { z } from 'zod';
+
+import { createExternalHttpClient } from '#http/external-http-client';
 
 import { PHONE_IDENTITY_MODULE_OPTIONS, type PhoneIdentityModuleOptions } from '../phone-identity.interface';
 
@@ -9,7 +10,7 @@ const verificationSchema = z.object({
   id: z.string(),
   status: z.string(),
   verifiedCustomer: z.object({
-    name: z.string().optional(),
+    name: z.string().trim().min(1).max(120).optional(),
     phoneNumber: z.string().optional(),
     ci: z.string().optional(),
     di: z.string().optional(),
@@ -18,7 +19,7 @@ const verificationSchema = z.object({
 
 @Injectable()
 export class PortOneAdapter {
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createExternalHttpClient();
 
   constructor(@Inject(PHONE_IDENTITY_MODULE_OPTIONS) private readonly options: PhoneIdentityModuleOptions) {}
 
@@ -32,7 +33,11 @@ export class PortOneAdapter {
         });
         if (response.status >= 500) throw new Error(`PortOne server error: ${response.status}`);
         if (response.status < 200 || response.status >= 300) throw new ApplicationError({ code: 'IDENTITY_VERIFICATION_FAILED', status: HttpStatus.BAD_REQUEST });
-        return verificationSchema.parse(response.data);
+        const parsed = verificationSchema.safeParse(response.data);
+        if (!parsed.success) {
+          throw new ApplicationError({ code: 'IDENTITY_VERIFICATION_PROVIDER_ERROR', status: HttpStatus.BAD_GATEWAY });
+        }
+        return parsed.data;
       }, {
         ...this.options.retry,
         shouldRetry: this.options.retry?.shouldRetry ?? ((error) => !(error instanceof ApplicationError)),

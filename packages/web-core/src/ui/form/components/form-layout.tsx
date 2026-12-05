@@ -2,9 +2,14 @@ import { useSelector } from '@tanstack/react-form';
 import { useEffect, useRef } from 'react';
 
 import { cn } from '#.generated/shadcn/lib/utils';
+import { runAsyncAction } from '#ui/application/feedback';
 import { useFormContext } from '#ui/form/core/context';
 
-export function FormLayout({ children, className, ...props }: Readonly<React.ComponentProps<'form'>>) {
+type FormLayoutProps = Omit<React.ComponentProps<'form'>, 'onSubmit'> & {
+  onSubmit?: (event: React.SubmitEvent<HTMLFormElement>) => void | Promise<unknown>
+};
+
+export function FormLayout({ children, className, ...props }: Readonly<FormLayoutProps>) {
   const form = useFormContext();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -45,7 +50,7 @@ export function FormLayout({ children, className, ...props }: Readonly<React.Com
         event.stopPropagation();
 
         if (!isSubmitting) {
-          props.onSubmit?.(event);
+          runAsyncAction(() => props.onSubmit?.(event));
         }
       }}
     >

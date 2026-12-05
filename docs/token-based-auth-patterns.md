@@ -1,6 +1,6 @@
-# 토큰 기반 인증(Token-based Auth) 구현 패턴 및 현재 구조
+# 토큰 기반 인증(Token-based Auth) 일반 패턴과 현재 구조
 
-본 문서는 **1) 일반적인 웹/앱 환경에서 토큰(Access/Refresh Token)을 이용한 로그인 구현 표준**, **2) 토큰 저장 위치별 보안 트레이드오프**, 그리고 **3) 현재 프로젝트의 Stateless Access JWT + Stateful Refresh Token 구조**를 시각화하여 기술합니다.
+본 문서는 **1) 일반적인 웹/앱 환경에서 토큰(Access/Refresh Token)을 이용한 로그인 구현 표준**, **2) 토큰 저장 위치별 보안 트레이드오프**, 그리고 **3) 현재 프로젝트의 BFF 인증 흐름**을 설명합니다. API는 Passport JWT와 Redis refresh-token family를 사용하지만, 웹 브라우저는 API 토큰을 직접 보관하지 않습니다. 자세한 구현 기준은 [Admin / Service 프론트 인증 구조](./front-auth-implementation-comparison.md)입니다.
 
 ---
 
@@ -62,10 +62,10 @@ flowchart TD
         Mem --- Cookie --- Mem_Good
     end
 
-    subgraph Pattern3["패턴 C. 서버 세션 래핑 (이 프로젝트에서 사용하지 않음)"]
-        BFF_Cookie["브라우저는 일반 session 쿠키만 보유"]
-        BFF_Server["BFF 서버가 Access/Refresh Token을 보관"]
-        BFF_Note["별도 BFF가 필요한 경우의 선택지"]
+    subgraph Pattern3["패턴 C. BFF 세션 래핑 (현재 프로젝트)"]
+        BFF_Cookie["브라우저는 암호화된 HttpOnly 세션 쿠키만 보유"]
+        BFF_Server["BFF가 Access/Refresh Token을 암호화해 세션 쿠키에 담음"]
+        BFF_Note["API 토큰은 브라우저에 전달하지 않음"]
         BFF_Cookie --- BFF_Server --- BFF_Note
     end
 
@@ -79,7 +79,7 @@ flowchart TD
 
 ---
 
-## 3. 현재 프로젝트 인증 흐름
+## 3. 현재 프로젝트 인증 흐름 (BFF)
 
 ```mermaid
 flowchart LR
@@ -93,19 +93,21 @@ flowchart LR
         Browser1 -- "3. Bearer eyJ... 헤더 직접 조작\n4. 만료 시 직접 /refresh 호출" --> API1
     end
 
-    subgraph CurrentFlow["현재 우리 프로젝트 방식 (Access JWT + Refresh Token)"]
+    subgraph CurrentFlow["현재 프로젝트 방식 (BFF + API JWT)"]
         direction TB
         Browser2["브라우저 (React)"]
+        BFF["TanStack Start BFF"]
         API2["백엔드 API"]
         Redis2[(Refresh Token Redis)]
 
-        Browser2 -- "1. 로그인" --> API2
-        API2 -- "2. Access JWT + HttpOnly Refresh Token" --> Browser2
-        API2 <--> |3. Refresh Token 해시 저장| Redis2
-
-        Browser2 -- "4. Bearer Access JWT" --> API2
-        Browser2 -- "5. 만료 시 Refresh Token으로 갱신" --> API2
-        API2 <--> |6. GETDEL 후 새 토큰 저장| Redis2
+        Browser2 -- "1. 같은 origin 로그인/API 요청" --> BFF
+        BFF -- "2. 로그인·API 요청" --> API2
+        API2 -- "3. Access JWT + Refresh Token" --> BFF
+        BFF -- "4. 암호화 HttpOnly 세션 쿠키" --> Browser2
+        API2 <--> |"5. refresh token family 관리"| Redis2
+        Browser2 -- "6. 쿠키와 함께 /api/** 요청" --> BFF
+        BFF -- "7. 서버 내부 Bearer Access JWT" --> API2
+        BFF -- "8. 만료 시 refresh 후 원 요청 재시도" --> API2
     end
 ```
 
@@ -113,13 +115,13 @@ flowchart LR
 
 | 비교 항목 | 일반적인 토큰 방식 (Pattern B) | 현재 우리 방식 |
 | :--- | :--- | :--- |
-| **토큰의 보관 장소** | 브라우저 (메모리 + HttpOnly 쿠키) | Access JWT는 브라우저 메모리, Refresh Token은 HttpOnly 쿠키/안전한 저장소, 서버는 Refresh Token 해시를 Redis에 저장 |
-| **브라우저가 아는 정보** | Access Token과 Refresh Token | Access Token은 메모리에서 알고, 웹 Refresh Token 원문은 HttpOnly 쿠키로 숨김 |
-| **`Authorization` 헤더 주입** | 브라우저 프론트엔드 코드(Axios 인터셉터) | 브라우저 프론트엔드 코드(Axios 인터셉터) |
-| **토큰 갱신(Refresh) 주체**| 브라우저가 `/auth/token` 호출 | 브라우저가 `/auth/token` 호출, 서버는 Redis에서 rotation |
-| **보안성 (XSS 대응)** | Refresh 쿠키는 JS 접근 불가 | Refresh 쿠키는 JS 접근 불가, Access JWT는 메모리 보관 |
-| **인프라 요구사항** | 추가 인프라 불필요 | Refresh Token 상태 저장용 Redis 필요 |
-| **주요 사용 사례** | 모바일 앱, 공개 SPA, 일반 웹서비스 | 현재 `admin-api`와 `service-api` |
+| **토큰의 보관 장소** | 브라우저 (메모리 + HttpOnly 쿠키) | API 토큰은 웹 BFF 서버 세션 쿠키에 암호화해 보관하고, refresh-token family 상태는 API Redis에 저장 |
+| **브라우저가 아는 정보** | Access Token과 Refresh Token | API Access/Refresh Token을 알지 못함. 암호화된 HttpOnly 세션 쿠키만 보유 |
+| **`Authorization` 헤더 주입** | 브라우저 프론트엔드 코드(Axios 인터셉터) | BFF 서버가 API 요청에 Bearer Access JWT를 주입 |
+| **토큰 갱신(Refresh) 주체**| 브라우저가 `/auth/token` 호출 | BFF가 refresh endpoint를 호출하고 원 요청을 한 번 재시도 |
+| **보안성 (XSS 대응)** | Refresh 쿠키는 JS 접근 불가 | 브라우저 JavaScript에서 API 토큰에 접근할 수 없음; 세션 쿠키는 HttpOnly |
+| **인프라 요구사항** | 추가 인프라 불필요 | BFF와 refresh-token family 상태 저장용 Redis 필요 |
+| **주요 사용 사례** | 모바일 앱, 공개 SPA, 일반 웹서비스 | `admin-web`·`service-web`은 BFF 인증; 각 API는 Passport JWT 사용 |
 
 ---
 
@@ -159,5 +161,4 @@ axios.interceptors.response.use(
 );
 ```
 
-> **💡 요약**:  
-> 현재 구조는 **Access JWT는 무상태로 검증하고, Refresh Token만 Redis에서 상태 관리·rotation**하는 방식입니다.
+> **요약:** 브라우저 세션 쿠키는 BFF가 발급하고 API 토큰을 암호화해 담습니다. BFF가 API 토큰을 서버에서만 사용하며, API는 Passport JWT로 요청을 인증하고 Redis에서 refresh-token family를 관리합니다.

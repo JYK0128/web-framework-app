@@ -1,19 +1,20 @@
 import type { Opt, Rel } from '@mikro-orm/core';
-import { Entity, ManyToOne, Property } from '@mikro-orm/decorators/legacy';
+import { Entity, ManyToOne, Property, Unique } from '@mikro-orm/decorators/legacy';
 
 import { User } from '~/core/database/entities/auth/user.entity';
 import { BaseEntity } from '~/core/database/entities/base.entity';
 
 @Entity({ tableName: 'twoFactor' })
+@Unique({ name: 'twoFactor_user_unique', properties: ['user'] })
 export class TwoFactor extends BaseEntity {
   @Property({ type: 'string' })
   secret!: string;
 
-  @Property({ type: 'string', nullable: true })
-  backupCodes: Opt<string> | null = null;
-
   @Property({ type: 'boolean', default: false })
   verified: Opt<boolean> = false;
+
+  @Property({ type: 'integer', nullable: true })
+  lastUsedStep: Opt<number> | null = null;
 
   @Property({ type: 'integer', default: 0 })
   failedVerificationCount: Opt<number> = 0;

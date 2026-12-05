@@ -1,22 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { EventsHandler, type IEventHandler } from '@nestjs/cqrs';
+import { BrokerConsumer, EVENT_BROKER } from '@pkg/server-core/event-broker';
 
 import { InquiryWebhookService } from '~/modules/support/notification/inquiry-webhook.service';
 import { SupportRoomCreatedEvent } from '~/modules/support/room/support-room-created.event';
 
 @Injectable()
 @EventsHandler(SupportRoomCreatedEvent)
+@BrokerConsumer({ broker: EVENT_BROKER.REDIS_STREAMS, group: 'service-webhooks' })
 export class SupportRoomCreatedWebhookHandler implements IEventHandler<SupportRoomCreatedEvent> {
-  private readonly logger = new Logger(SupportRoomCreatedWebhookHandler.name);
-
   constructor(private readonly webhooks: InquiryWebhookService) {}
 
   async handle(event: SupportRoomCreatedEvent): Promise<void> {
-    try {
-      await this.webhooks.sendRoomCreatedWebhook(event.roomId);
-    }
-    catch (error) {
-      this.logger.error(`Could not notify operators about support room ${event.roomId}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    await this.webhooks.sendRoomCreatedWebhook(event.roomId);
   }
 }

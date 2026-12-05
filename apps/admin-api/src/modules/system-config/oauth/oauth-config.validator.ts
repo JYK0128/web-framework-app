@@ -19,6 +19,6 @@ export class OAuthConfigValidator implements ValidatorConstraintInterface {
   }
 
   defaultMessage(): string {
-    return 'OAuth 프로바이더 설정이 올바르지 않습니다.';
+    return 'validation.oauthConfig';
   }
 }

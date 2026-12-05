@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestj
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PrincipalContext } from '@pkg/server-core/http/contexts';
-import { Permissions, SkipPasswordExpiry, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
+import { Permissions, SkipPasswordExpiry, SkipPhoneVerification, SkipTwoFactorSetup, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
 import { ServicePermission } from '@pkg/shared';
 
 import { GetServiceAgreementHistoryQuery } from '~/modules/service-term/agreement/get-service-agreement-history.query';
@@ -21,12 +21,16 @@ export class ServiceTermAgreementsController {
   constructor(private readonly commandBus: CommandBus, private readonly queryBus: QueryBus, private readonly principalContext: PrincipalContext) {}
 
   @SkipPasswordExpiry()
+  @SkipPhoneVerification()
+  @SkipTwoFactorSetup()
   @UserAuth() @Permissions(ServicePermission.serviceTerm.read) @ApiOperation({ operationId: 'ServiceTermsController_getAgreements_v1', summary: '현재 사용자의 서비스 약관 동의 상태 조회' }) @SwaggerApiResponse(GetServiceTermAgreementsResponseDto) @Get('agreements')
   getAgreements(_input: GetServiceTermAgreementsRequestDto = new GetServiceTermAgreementsRequestDto()): Promise<GetServiceTermAgreementsResponseDto> {
     return this.queryBus.execute(new GetServiceTermAgreementsQuery({ userId: this.principalContext.ensureUser().id }));
   }
 
   @SkipPasswordExpiry()
+  @SkipPhoneVerification()
+  @SkipTwoFactorSetup()
   @UserAuth() @Permissions(ServicePermission.serviceTerm.agree) @ApiOperation({ operationId: 'ServiceTermsController_setAgreements_v1', summary: '서비스 약관 동의 상태 저장' }) @HttpCode(HttpStatus.OK) @SwaggerApiResponse(SetServiceTermAgreementsResponseDto) @Post('agreements')
   setAgreements(@Body() dto: SetServiceTermAgreementsRequestDto): Promise<SetServiceTermAgreementsResponseDto> { return this.commandBus.execute(new SetServiceTermAgreementsCommand({ userId: this.principalContext.ensureUser().id, dto })); }
 

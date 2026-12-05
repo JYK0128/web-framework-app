@@ -22,9 +22,12 @@ export class GenerateTwoFactorHandler implements ICommandHandler<GenerateTwoFact
 
   async execute(): Promise<GenerateTwoFactorResponseDto> {
     if (!SECURITY_CONFIG.twoFactor.enabled && !SECURITY_CONFIG.twoFactor.required) throw new ApplicationError({ code: 'TWO_FACTOR_DISABLED', status: HttpStatus.FORBIDDEN });
+    const principal = this.principal.ensureUser();
     return this.em.transactional(async (em) => {
-      const user = await em.findOne(User, { id: this.principal.ensureUser().id }, { filters: false, refresh: true, lockMode: LockMode.PESSIMISTIC_WRITE });
-      if (!user) throw new ApplicationError({ code: 'USER_NOT_FOUND', status: HttpStatus.NOT_FOUND });
+      const user = await em.findOne(User, { id: principal.id }, { filters: false, refresh: true, lockMode: LockMode.PESSIMISTIC_WRITE });
+      if (!user || user.isDeleted || user.isBanned || user.isLocked || user.authVersion !== principal.authVersion) {
+        throw new ApplicationError({ code: 'AUTHENTICATION_REQUIRED', status: HttpStatus.UNAUTHORIZED });
+      }
       if (user.twoFactorEnabled) throw new ApplicationError({ code: 'TWO_FACTOR_ALREADY_ENABLED', status: HttpStatus.BAD_REQUEST });
       const secret = toBase32(randomBytes(20));
       const existing = await em.findOne(TwoFactor, { user: user.id }, { filters: false, refresh: true, lockMode: LockMode.PESSIMISTIC_WRITE });
@@ -32,6 +35,10 @@ export class GenerateTwoFactorHandler implements ICommandHandler<GenerateTwoFact
         if (existing.isLocked) throw new ApplicationError({ code: 'TWO_FACTOR_SETUP_LOCKED', status: HttpStatus.TOO_MANY_REQUESTS });
         existing.secret = encrypt(secret, env.TWO_FACTOR_ENCRYPTION_KEY);
         existing.verified = false;
+        existing.lastUsedStep = null;
+        existing.deletedAt = null;
+        existing.deletedBy = null;
+        existing.resetVerificationFailures();
       }
       else {
         em.persist(em.create(TwoFactor, { user: em.getReference(User, user.id), secret: encrypt(secret, env.TWO_FACTOR_ENCRYPTION_KEY), verified: false }));

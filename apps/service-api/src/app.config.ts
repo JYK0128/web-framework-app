@@ -1,17 +1,13 @@
 import { SERVICE_AUTH_POLICY_CONFIG } from '@pkg/shared/policy';
 
-import { env } from './env';
-
 export const SERVICE_ID = 'service-api';
 export const MACHINE_ALLOWED_LIST = ['admin-api'];
 export const SECURITY_CONFIG = {
-  request: { bodyMaxSizeBytes: 10 * 1024 * 1024, trustProxy: true },
+  request: { bodyMaxSizeBytes: 10 * 1024 * 1024 },
   credentialAvailable: SERVICE_AUTH_POLICY_CONFIG.credentialAvailable,
   oauthAvailable: SERVICE_AUTH_POLICY_CONFIG.oauthAvailable,
-  cookie: { secure: env.NODE_ENV === 'production', sameSite: 'lax' },
   registration: { oauthDefaultRoleCode: 'member', allowRegistration: SERVICE_AUTH_POLICY_CONFIG.registrationAvailable, requireEmailVerification: SERVICE_AUTH_POLICY_CONFIG.emailVerificationRequired, requirePhoneNumberVerification: SERVICE_AUTH_POLICY_CONFIG.phoneNumberVerificationRequired, emailVerificationTokenTtlMinutes: 15 },
-  session: { cookieName: 'session' },
-  token: { revokeOnLogin: false, refreshCookieName: 'service_refresh_token', refreshIdleTimeoutMinutes: 30, accessTokenTtlMinutes: 10, machineTokenTtlMinutes: 1, oauthStateTtlMinutes: 10, passwordResetTokenTtlMinutes: 15, rememberMeDays: 30 },
+  token: { revokeOnLogin: false, refreshIdleTimeoutMinutes: 30, accessTokenTtlMinutes: 10, machineTokenTtlMinutes: 1, oauthStateTtlMinutes: 10, passwordResetTokenTtlMinutes: 15, rememberMeDays: 30 },
   lockout: { maxFailureAttempts: 5, lockoutDurationMinutes: 15, failureWindowMinutes: 15 },
   password: { passwordMinLength: SERVICE_AUTH_POLICY_CONFIG.passwordMinLength, passwordMaxLength: SERVICE_AUTH_POLICY_CONFIG.passwordMaxLength, passwordMaxBytes: SERVICE_AUTH_POLICY_CONFIG.passwordMaxBytes, passwordRequiresSpecialChar: SERVICE_AUTH_POLICY_CONFIG.passwordRequiresSpecialChar, passwordRequiresNumbers: SERVICE_AUTH_POLICY_CONFIG.passwordRequiresNumbers, passwordRequiresUppercase: SERVICE_AUTH_POLICY_CONFIG.passwordRequiresUppercase, expirationDays: 90, changeDeferDays: 30, historyLimit: 3 },
   twoFactor: { enabled: SERVICE_AUTH_POLICY_CONFIG.twoFactorEnabled, required: SERVICE_AUTH_POLICY_CONFIG.twoFactorRequired, digits: SERVICE_AUTH_POLICY_CONFIG.twoFactorDigits, periodSeconds: 30, windowSteps: 1, challengeTtlSeconds: 300 },
@@ -26,12 +22,22 @@ export const SECURITY_CONFIG = {
     pushMessageTtlMinutes: 60,
     smtp: { connectionTimeoutSeconds: 10, greetingTimeoutSeconds: 10, socketTimeoutSeconds: 15 },
   },
-  rateLimit: { windowMs: 60_000, maxRequests: 40, blockDurationMilliseconds: 60_000 },
+  rateLimit: {
+    windowMs: 60_000,
+    maxRequests: 40,
+    anonymousMaxRequests: 300,
+    requestPeerMaxRequests: 3_000,
+    machineMaxRequests: 3_000,
+    blockDurationMilliseconds: 60_000,
+    emailRequestWindowMilliseconds: 15 * 60_000,
+    emailRequestMaxRequests: 3,
+    emailRequestBlockMilliseconds: 15 * 60_000,
+  },
 } as const;
 
 export const SERVICE_RUNTIME_CONFIG = {
   systemConfigCacheTtlMilliseconds: 5_000,
   staticAssetsCacheMaxAgeSeconds: 86_400,
-  storage: { localDirectory: 'data/uploads', publicUrlPrefix: '/api/v1/uploads', uploadUrlPrefix: '/api/v1/uploads' },
+  storage: { localDirectory: 'data/uploads', publicUrlPrefix: '/api/v1/uploads' },
   support: { unansweredCheckIntervalMinutes: 1, autoCloseCheckIntervalMinutes: 10 },
 } as const;

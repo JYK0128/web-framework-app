@@ -1,5 +1,5 @@
 import type { Opt, Rel } from '@mikro-orm/core';
-import { Embeddable, Embedded, Entity, ManyToOne, Property } from '@mikro-orm/decorators/legacy';
+import { Embeddable, Embedded, Entity, ManyToOne, Property, Unique } from '@mikro-orm/decorators/legacy';
 
 import { BaseEntity } from '~/core/database/entities/base.entity';
 
@@ -17,6 +17,7 @@ export class AccountMetadata {
 }
 
 @Entity({ tableName: 'account' })
+@Unique({ name: 'account_provider_account_unique', properties: ['providerId', 'accountId'] })
 export class Account extends BaseEntity {
   static readonly PROVIDER_CREDENTIAL = 'credential' as const;
 
@@ -28,24 +29,6 @@ export class Account extends BaseEntity {
 
   @Property({ type: 'string', length: 255 })
   providerId!: string;
-
-  @Property({ type: 'text', nullable: true })
-  accessToken: Opt<string> | null = null;
-
-  @Property({ type: 'text', nullable: true })
-  refreshToken: Opt<string> | null = null;
-
-  @Property({ type: 'timestamp', nullable: true })
-  accessTokenExpiresAt: Opt<Date> | null = null;
-
-  @Property({ type: 'timestamp', nullable: true })
-  refreshTokenExpiresAt: Opt<Date> | null = null;
-
-  @Property({ type: 'text', nullable: true })
-  scope: Opt<string> | null = null;
-
-  @Property({ type: 'text', nullable: true })
-  idToken: Opt<string> | null = null;
 
   @Property({ type: 'text', nullable: true, hidden: true })
   password: Opt<string> | null = null;

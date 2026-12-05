@@ -17,6 +17,6 @@ export class NotificationsController {
   @Sse('events') @Permissions(ServicePermission.notification.read) @ApiExcludeEndpoint()
   events(): Observable<MessageEvent> {
     const user = this.principalContext.ensureUser();
-    return this.notificationStream.stream(user.id, user.permissions);
+    return this.notificationStream.stream(user);
   }
 }

@@ -2,8 +2,8 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ApplicationError, TimeUtil } from '@pkg/shared/common';
-import axios from 'axios';
 
+import { createExternalHttpClient } from '#http/external-http-client';
 import type { AlimtalkMessageDto } from '#notification/dto/alimtalk-message.dto';
 import type { MessengerConfigDto } from '#notification/dto/messenger-config.dto';
 import { MessageTemplateService } from '#notification/message-template.service';
@@ -22,7 +22,7 @@ type ProviderResponse = {
 
 @Injectable()
 export class AlimtalkAdapter {
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createExternalHttpClient();
 
   constructor(
     private readonly templates: MessageTemplateService,

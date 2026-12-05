@@ -3,15 +3,17 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthenticationGuard, MachineAuthModule, REDIS_AUTH_STORE_NAMESPACE, RedisTokenStore, UserAuthModule } from '@pkg/server-core/auth';
 import { EventBrokerModule } from '@pkg/server-core/event-broker';
-import { CDN_FILE_STORAGE_OPTIONS, CDNStorageAdapter, LOCAL_FILE_STORAGE_OPTIONS, LocalStorageAdapter, S3_FILE_STORAGE_OPTIONS, S3StorageAdapter, StorageModule } from '@pkg/server-core/file-storage';
+import { CDN_FILE_STORAGE_OPTIONS, CDNStorageAdapter, FileStorageModule, LOCAL_FILE_STORAGE_OPTIONS, LocalStorageAdapter, S3_FILE_STORAGE_OPTIONS, S3StorageAdapter } from '@pkg/server-core/file-storage';
 import { PrincipalContext, RequestContext } from '@pkg/server-core/http/contexts';
 import { ApplicationErrorFilter, HttpExceptionFilter, UnexpectedExceptionFilter } from '@pkg/server-core/http/filters';
-import { PermissionGuard } from '@pkg/server-core/http/guards';
+import { PermissionGuard, REQUEST_PEER_THROTTLE_OPTIONS, RequestPeerThrottleGuard } from '@pkg/server-core/http/guards';
 import { ResponseTransformInterceptor } from '@pkg/server-core/http/interceptors';
 import { InternalClient } from '@pkg/server-core/http/internal-client';
-import { REQUEST_LOGGING_PII_HASH_KEY, RequestContextMiddleware, RequestLoggingMiddleware } from '@pkg/server-core/http/middlewares';
+import { KvThrottlerStorage } from '@pkg/server-core/http/kv-throttler-storage';
+import { RequestContextMiddleware, RequestLoggingMiddleware } from '@pkg/server-core/http/middlewares';
 import { SanitizeHtmlPipe, TrimStringPipe } from '@pkg/server-core/http/pipes';
-import { KvStoreModule } from '@pkg/server-core/kv-store';
+import { createAnonymousClientRateLimitTracker } from '@pkg/server-core/http/rate-limit-tracker';
+import { KvStore, KvStoreModule } from '@pkg/server-core/kv-store';
 import { LogTelemetryModule } from '@pkg/server-core/log-telemetry';
 import { LoggerModule } from '@pkg/server-core/logger';
 import { NotificationModule } from '@pkg/server-core/notification';
@@ -25,7 +27,12 @@ import { MACHINE_ALLOWED_LIST, SECURITY_CONFIG, SERVICE_ID, SERVICE_RUNTIME_CONF
 import { DatabaseModule } from '~/core/database/database.module';
 import { env } from '~/env';
 
+import { EventOutboxScheduler } from './event-outbox.scheduler';
+import { EventOutboxService } from './event-outbox.service';
 import { OrmAuthReader } from './orm-auth.reader';
+import { RevokedAuthFamilyCleanupScheduler } from './revoked-auth-family-cleanup.scheduler';
+
+const anonymousClientRateLimitTracker = createAnonymousClientRateLimitTracker(env.BFF_CLIENT_ID_SECRET);
 
 const PERSISTENCE_MODULES = {
   imports: [
@@ -42,7 +49,6 @@ const AUTH_MODULES = {
   imports: [
     UserAuthModule.forRoot(
       {
-        driver: 'jwt',
         jwt: {
           secret: env.USER_JWT_SECRET,
           issuer: SERVICE_ID,
@@ -53,6 +59,7 @@ const AUTH_MODULES = {
           revokeOnLogin: SECURITY_CONFIG.token.revokeOnLogin,
         },
         policy: {
+          requireEmailVerification: SECURITY_CONFIG.registration.requireEmailVerification,
           requirePhoneNumberVerification: SECURITY_CONFIG.registration.requirePhoneNumberVerification,
           passwordExpirationDays: SECURITY_CONFIG.password.expirationDays,
           passwordChangeDeferDays: SECURITY_CONFIG.password.changeDeferDays,
@@ -63,14 +70,12 @@ const AUTH_MODULES = {
     ),
     MachineAuthModule.forRoot(
       {
-        driver: 'jwt',
         connection: { targetService: 'admin-api', baseUrl: env.ADMIN_API_URL },
         auth: {
           serviceId: SERVICE_ID,
           allowedIssuers: MACHINE_ALLOWED_LIST,
           secret: env.MACHINE_JWT_SECRET,
           tokenTtlMinutes: SECURITY_CONFIG.token.machineTokenTtlMinutes,
-          apiKeys: [],
         },
       },
       { internalClient: InternalClient },
@@ -109,7 +114,8 @@ const MESSAGING_MODULES = {
     EventBrokerModule.forRoot({
       defaultAdapter: 'redis-pubsub',
       redisPubSub: { url: env.REDIS_URL, topic: 'events' },
-      redisStreams: { url: env.REDIS_URL, stream: 'service-events' },
+      redisStreams: { url: env.REDIS_URL, stream: 'service-events', maxLen: 50_000 },
+      redisSharedStreams: { url: env.REDIS_URL, stream: 'shared-events', maxLen: 50_000 },
     }),
     RealtimeModule.forRoot({
       socketIo: {
@@ -124,12 +130,12 @@ const MESSAGING_MODULES = {
 } satisfies Pick<ModuleMetadata, 'imports' | 'exports'>;
 
 const STORAGE_MODULES = {
-  imports: [StorageModule.forRoot({ local: LocalStorageAdapter, s3: S3StorageAdapter, cdn: CDNStorageAdapter }, [
+  imports: [FileStorageModule.forRoot({ local: LocalStorageAdapter, s3: S3StorageAdapter, cdn: CDNStorageAdapter }, [
     { provide: LOCAL_FILE_STORAGE_OPTIONS, useValue: SERVICE_RUNTIME_CONFIG.storage },
     { provide: S3_FILE_STORAGE_OPTIONS, useValue: { bucket: env.AWS_S3_BUCKET, region: env.AWS_S3_REGION, endpoint: env.AWS_S3_ENDPOINT, awsConfigFile: env.AWS_CONFIG_FILE, awsProfile: env.AWS_PROFILE } },
     { provide: CDN_FILE_STORAGE_OPTIONS, useValue: { baseUrl: env.CDN_URL } },
   ])],
-  exports: [StorageModule],
+  exports: [FileStorageModule],
 } satisfies Pick<ModuleMetadata, 'imports' | 'exports'>;
 
 const OBSERVABILITY_MODULES = {
@@ -142,19 +148,58 @@ const OBSERVABILITY_MODULES = {
 
 const REQUEST_MODULES = {
   imports: [
-    ThrottlerModule.forRoot([{
-      ttl: SECURITY_CONFIG.rateLimit.windowMs,
-      limit: SECURITY_CONFIG.rateLimit.maxRequests,
-      blockDuration: SECURITY_CONFIG.rateLimit.blockDurationMilliseconds,
-    }]),
+    ThrottlerModule.forRootAsync({
+      inject: [KvStore],
+      useFactory: (kvStore: KvStore) => ({
+        skipIf: (context) => context.getType() !== 'http',
+        throttlers: [{
+          name: 'default',
+          ttl: SECURITY_CONFIG.rateLimit.windowMs,
+          limit: (context) => {
+            const request = context.switchToHttp().getRequest<Record<string, unknown>>();
+            const principal = request.user;
+            if (typeof principal !== 'object' || principal === null || !('id' in principal) || typeof principal.id !== 'string') {
+              return SECURITY_CONFIG.rateLimit.anonymousMaxRequests;
+            }
+            return 'type' in principal && principal.type === 'machine'
+              ? SECURITY_CONFIG.rateLimit.machineMaxRequests
+              : SECURITY_CONFIG.rateLimit.maxRequests;
+          },
+          blockDuration: SECURITY_CONFIG.rateLimit.blockDurationMilliseconds,
+          getTracker: (request: Record<string, unknown>) => {
+            const principal = request.user;
+            if (typeof principal === 'object' && principal !== null && 'type' in principal && 'id' in principal
+              && (principal.type === 'user' || principal.type === 'machine') && typeof principal.id === 'string') {
+              return `${principal.type}:${principal.id}`;
+            }
+            return anonymousClientRateLimitTracker(request);
+          },
+        },
+        {
+          name: 'anonymousClient',
+          ttl: SECURITY_CONFIG.rateLimit.windowMs,
+          limit: SECURITY_CONFIG.rateLimit.anonymousMaxRequests,
+          blockDuration: SECURITY_CONFIG.rateLimit.blockDurationMilliseconds,
+          getTracker: anonymousClientRateLimitTracker,
+          skipIf: (context) => {
+            if (context.getType() !== 'http') return true;
+            const principal = context.switchToHttp().getRequest<Record<string, unknown>>().user;
+            return typeof principal === 'object' && principal !== null && 'id' in principal && typeof principal.id === 'string';
+          },
+        },
+        ],
+        storage: new KvThrottlerStorage(kvStore, SERVICE_ID),
+      }),
+    }),
   ],
   exports: [],
 } satisfies Pick<ModuleMetadata, 'imports' | 'exports'>;
 
 const GLOBAL_GUARDS = [
-  ...(env.NODE_ENV === 'development' ? [] : [ThrottlerGuard]),
+  ...(env.NODE_ENV === 'development' ? [] : [RequestPeerThrottleGuard]),
   AuthenticationGuard,
   PermissionGuard,
+  ...(env.NODE_ENV === 'development' ? [] : [ThrottlerGuard]),
 ].map((useClass) => ({ provide: APP_GUARD, useClass }));
 
 const GLOBAL_FILTERS = [
@@ -214,11 +259,22 @@ const GLOBAL_PIPES = [
     ...REQUEST_MODULES.imports,
   ],
   providers: [
+    {
+      provide: REQUEST_PEER_THROTTLE_OPTIONS,
+      useValue: {
+        namespace: SERVICE_ID,
+        windowMilliseconds: SECURITY_CONFIG.rateLimit.windowMs,
+        limit: SECURITY_CONFIG.rateLimit.requestPeerMaxRequests,
+        blockDurationMilliseconds: SECURITY_CONFIG.rateLimit.blockDurationMilliseconds,
+      },
+    },
     PrincipalContext,
     RequestContext,
+    EventOutboxService,
+    EventOutboxScheduler,
+    RevokedAuthFamilyCleanupScheduler,
     RequestContextMiddleware,
     RequestLoggingMiddleware,
-    { provide: REQUEST_LOGGING_PII_HASH_KEY, useValue: env.PII_HASH_KEY },
     ...GLOBAL_GUARDS,
     ...GLOBAL_FILTERS,
     ...GLOBAL_INTERCEPTORS,
@@ -227,9 +283,9 @@ const GLOBAL_PIPES = [
   exports: [
     PrincipalContext,
     RequestContext,
+    EventOutboxService,
     RequestContextMiddleware,
     RequestLoggingMiddleware,
-    REQUEST_LOGGING_PII_HASH_KEY,
     ...PERSISTENCE_MODULES.exports,
     ...AUTH_MODULES.exports,
     ...INTEGRATION_MODULES.exports,

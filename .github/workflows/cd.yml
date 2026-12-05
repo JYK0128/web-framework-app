@@ -52,6 +52,7 @@ jobs:
           ADMIN_WEB_PORT: ${{ vars.ADMIN_WEB_PORT }}
           SERVICE_API_PORT: ${{ vars.SERVICE_API_PORT }}
           SERVICE_WEB_PORT: ${{ vars.SERVICE_WEB_PORT }}
+          TRUSTED_PROXY_IPS: ${{ vars.TRUSTED_PROXY_IPS }}
           ADMIN_WEB_URL: ${{ vars.ADMIN_WEB_URL }}
           SERVICE_WEB_URL: ${{ vars.SERVICE_WEB_URL }}
           ADMIN_API_UPLOADS_VOLUME: ${{ vars.ADMIN_API_UPLOADS_VOLUME }}
@@ -60,14 +61,20 @@ jobs:
           SERVICE_API_DOTENV_PRIVATE_KEY_PRD: ${{ secrets.SERVICE_API_DOTENV_PRIVATE_KEY_PRD }}
           ADMIN_WEB_SESSION_SECRET: ${{ secrets.ADMIN_WEB_SESSION_SECRET }}
           SERVICE_WEB_SESSION_SECRET: ${{ secrets.SERVICE_WEB_SESSION_SECRET }}
+          ADMIN_API_USER_JWT_SECRET: ${{ secrets.ADMIN_API_USER_JWT_SECRET }}
+          SERVICE_API_USER_JWT_SECRET: ${{ secrets.SERVICE_API_USER_JWT_SECRET }}
+          MACHINE_JWT_SECRET: ${{ secrets.MACHINE_JWT_SECRET }}
+          BFF_CLIENT_ID_SECRET: ${{ secrets.BFF_CLIENT_ID_SECRET }}
           VITE_PORTONE_STORE_ID: ${{ vars.VITE_PORTONE_STORE_ID }}
           VITE_PORTONE_CHANNEL_KEY: ${{ vars.VITE_PORTONE_CHANNEL_KEY }}
         run: |
           required=(SERVER_HOST SERVER_USER SERVER_SSH_KEY SERVER_DEPLOY_PATH
             APPS_RUNTIME_NETWORK ADMIN_API_PORT ADMIN_WEB_PORT SERVICE_API_PORT SERVICE_WEB_PORT
+            TRUSTED_PROXY_IPS
             ADMIN_WEB_URL SERVICE_WEB_URL ADMIN_API_UPLOADS_VOLUME SERVICE_API_UPLOADS_VOLUME
             ADMIN_API_DOTENV_PRIVATE_KEY_PRD SERVICE_API_DOTENV_PRIVATE_KEY_PRD
             ADMIN_WEB_SESSION_SECRET SERVICE_WEB_SESSION_SECRET
+            ADMIN_API_USER_JWT_SECRET SERVICE_API_USER_JWT_SECRET MACHINE_JWT_SECRET BFF_CLIENT_ID_SECRET
             VITE_PORTONE_STORE_ID VITE_PORTONE_CHANNEL_KEY)
           missing=0
           for name in "${required[@]}"; do
@@ -75,11 +82,38 @@ jobs:
             if [ -z "$value" ]; then
               echo "Missing production setting: $name" >&2
               missing=1
-            elif [[ "$name" == *_SESSION_SECRET && ${#value} -lt 32 ]]; then
+            elif [[ "$name" == *_SESSION_SECRET || "$name" == BFF_CLIENT_ID_SECRET ]] && [[ ${#value} -lt 32 ]]; then
               echo "Invalid production setting: $name must be at least 32 characters" >&2
+              missing=1
+            elif [[ "$name" == *_USER_JWT_SECRET || "$name" == MACHINE_JWT_SECRET ]] && [[ ! "$value" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+              echo "Invalid production setting: $name must be a 32-byte base64url key" >&2
               missing=1
             fi
           done
+          if [[ -n "$ADMIN_API_USER_JWT_SECRET" && "$ADMIN_API_USER_JWT_SECRET" == "$SERVICE_API_USER_JWT_SECRET" ]]; then
+            echo "Invalid production setting: API USER_JWT_SECRET values must be different" >&2
+            missing=1
+          fi
+          if [[ -n "$MACHINE_JWT_SECRET" && ( "$MACHINE_JWT_SECRET" == "$ADMIN_API_USER_JWT_SECRET" || "$MACHINE_JWT_SECRET" == "$SERVICE_API_USER_JWT_SECRET" ) ]]; then
+            echo "Invalid production setting: MACHINE_JWT_SECRET must differ from both USER_JWT_SECRET values" >&2
+            missing=1
+          fi
+          python3 - <<'PY'
+          import ipaddress
+          import os
+          import sys
+
+          addresses = [value.strip() for value in os.environ['TRUSTED_PROXY_IPS'].split(',') if value.strip()]
+          if not addresses:
+            print('Invalid production setting: TRUSTED_PROXY_IPS must contain at least one IP address', file=sys.stderr)
+            sys.exit(1)
+          try:
+            for address in addresses:
+              ipaddress.ip_address(address)
+          except ValueError:
+            print('Invalid production setting: TRUSTED_PROXY_IPS must be a comma-separated list of IP addresses', file=sys.stderr)
+            sys.exit(1)
+          PY
           exit "$missing"
 
       - name: Setup pnpm
@@ -93,6 +127,57 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify API data-encryption root compatibility
+        env:
+          ADMIN_API_DOTENV_PRIVATE_KEY_PRD: ${{ secrets.ADMIN_API_DOTENV_PRIVATE_KEY_PRD }}
+          SERVICE_API_DOTENV_PRIVATE_KEY_PRD: ${{ secrets.SERVICE_API_DOTENV_PRIVATE_KEY_PRD }}
+          ADMIN_API_USER_JWT_SECRET: ${{ secrets.ADMIN_API_USER_JWT_SECRET }}
+          SERVICE_API_USER_JWT_SECRET: ${{ secrets.SERVICE_API_USER_JWT_SECRET }}
+          MACHINE_JWT_SECRET: ${{ secrets.MACHINE_JWT_SECRET }}
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const { join } = require('node:path');
+
+          function readAppSecret(app, privateKey) {
+            const envFile = join('apps/deployment/env', app, '.env.prd');
+            const value = execFileSync('pnpm', [
+              'exec', 'dotenvx', 'get', 'APP_SECRET', '--env-file', envFile,
+            ], {
+              encoding: 'utf8',
+              env: { ...process.env, DOTENV_PRIVATE_KEY_PRD: privateKey },
+              stdio: ['ignore', 'pipe', 'ignore'],
+            }).trimEnd();
+            if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw new Error();
+            return value;
+          }
+
+          try {
+            const adminPrivateKey = process.env.ADMIN_API_DOTENV_PRIVATE_KEY_PRD;
+            const servicePrivateKey = process.env.SERVICE_API_DOTENV_PRIVATE_KEY_PRD;
+            const adminAppSecret = readAppSecret('admin-api', adminPrivateKey);
+            const serviceAppSecret = readAppSecret('service-api', servicePrivateKey);
+
+            if (adminAppSecret !== serviceAppSecret) {
+              console.error('admin-api and service-api APP_SECRET values must remain equal until encrypted data keys are rotated.');
+              process.exit(1);
+            }
+            if ([
+              process.env.ADMIN_API_USER_JWT_SECRET,
+              process.env.SERVICE_API_USER_JWT_SECRET,
+              process.env.MACHINE_JWT_SECRET,
+            ].some((secret) => secret === adminAppSecret)) {
+              console.error('API JWT signing keys must differ from the encrypted APP_SECRET data key.');
+              process.exit(1);
+            }
+            console.log('API encrypted data key roots are compatible.');
+          }
+          catch {
+            console.error('Could not verify API APP_SECRET compatibility without exposing secret values.');
+            process.exit(1);
+          }
+          NODE
 
       - name: Run Typecheck
         run: pnpm typecheck
@@ -235,6 +320,7 @@ jobs:
           ADMIN_WEB_PORT: ${{ vars.ADMIN_WEB_PORT }}
           SERVICE_API_PORT: ${{ vars.SERVICE_API_PORT }}
           SERVICE_WEB_PORT: ${{ vars.SERVICE_WEB_PORT }}
+          TRUSTED_PROXY_IPS: ${{ vars.TRUSTED_PROXY_IPS }}
           ADMIN_WEB_URL: ${{ vars.ADMIN_WEB_URL }}
           SERVICE_WEB_URL: ${{ vars.SERVICE_WEB_URL }}
           ADMIN_API_UPLOADS_VOLUME: ${{ vars.ADMIN_API_UPLOADS_VOLUME }}
@@ -243,34 +329,51 @@ jobs:
           SERVICE_API_DOTENV_PRIVATE_KEY_PRD: ${{ secrets.SERVICE_API_DOTENV_PRIVATE_KEY_PRD }}
           ADMIN_WEB_SESSION_SECRET: ${{ secrets.ADMIN_WEB_SESSION_SECRET }}
           SERVICE_WEB_SESSION_SECRET: ${{ secrets.SERVICE_WEB_SESSION_SECRET }}
+          ADMIN_API_USER_JWT_SECRET: ${{ secrets.ADMIN_API_USER_JWT_SECRET }}
+          SERVICE_API_USER_JWT_SECRET: ${{ secrets.SERVICE_API_USER_JWT_SECRET }}
+          MACHINE_JWT_SECRET: ${{ secrets.MACHINE_JWT_SECRET }}
+          BFF_CLIENT_ID_SECRET: ${{ secrets.BFF_CLIENT_ID_SECRET }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
           command_timeout: 75m
-          envs: DEPLOY_REF,DEPLOY_SHA,GITHUB_REPOSITORY,GITHUB_ACTOR,GHCR_TOKEN,SERVER_DEPLOY_PATH,APPS_RUNTIME_NETWORK,ADMIN_API_PORT,ADMIN_WEB_PORT,SERVICE_API_PORT,SERVICE_WEB_PORT,ADMIN_WEB_URL,SERVICE_WEB_URL,ADMIN_API_UPLOADS_VOLUME,SERVICE_API_UPLOADS_VOLUME,ADMIN_API_DOTENV_PRIVATE_KEY_PRD,SERVICE_API_DOTENV_PRIVATE_KEY_PRD,ADMIN_WEB_SESSION_SECRET,SERVICE_WEB_SESSION_SECRET
+          envs: DEPLOY_REF,DEPLOY_SHA,GITHUB_REPOSITORY,GITHUB_ACTOR,GHCR_TOKEN,SERVER_DEPLOY_PATH,APPS_RUNTIME_NETWORK,ADMIN_API_PORT,ADMIN_WEB_PORT,SERVICE_API_PORT,SERVICE_WEB_PORT,TRUSTED_PROXY_IPS,ADMIN_WEB_URL,SERVICE_WEB_URL,ADMIN_API_UPLOADS_VOLUME,SERVICE_API_UPLOADS_VOLUME,ADMIN_API_DOTENV_PRIVATE_KEY_PRD,SERVICE_API_DOTENV_PRIVATE_KEY_PRD,ADMIN_WEB_SESSION_SECRET,SERVICE_WEB_SESSION_SECRET,ADMIN_API_USER_JWT_SECRET,SERVICE_API_USER_JWT_SECRET,MACHINE_JWT_SECRET,BFF_CLIENT_ID_SECRET
           script: |
             set -eu
 
-            on_deploy_failure() {
-              status=$?
-              trap - EXIT
-              if [ "$status" -eq 0 ]; then
-                return
-              fi
+            migration_started=0
+            deployment_services_stopped=0
+            collect_deploy_failure_diagnostics() {
               echo "Deployment failed (exit $status); collecting app container state." >&2
               docker compose -f apps/deployment/docker-compose.prd.yml ps -a >&2 || true
               for service in admin-api service-api admin-web service-web; do
                 echo "--- ${service} container state ---" >&2
                 docker compose -f apps/deployment/docker-compose.prd.yml ps -a "$service" >&2 || true
                 docker compose -f apps/deployment/docker-compose.prd.yml logs --tail=80 --no-color "$service" 2>&1 \
-                  | sed -E 's#(postgres(ql)?|redis)://[^[:space:]" ]+#\1://[REDACTED]#Ig; s#((password|secret|token|authorization)[=: ]+)[^[:space:]" ]+#\1[REDACTED]#Ig' \
+                  | sed -E 's#(postgres(ql)?|redis)://[^[:space:]" ]+#\1://[REDACTED]#Ig; s#((authorization)[=: ]+[Bb]earer[[:space:]]+)[^[:space:],"}]+#\1[REDACTED]#Ig; s#("?[[:alnum:]_.-]*(password|secret|token|authorization)[[:alnum:]_.-]*"?[[:space:]]*[:=][[:space:]]*"?)[^"[:space:],}]+#\1[REDACTED]#Ig' \
                   | tail -n 80 >&2 || true
               done
+            }
+
+            handle_deploy_exit() {
+              status=$?
+              trap - EXIT
+              if [ "$status" -ne 0 ]; then
+                if [ "$migration_started" -eq 1 ]; then
+                  echo "Deployment failed after database migration began; leaving application services stopped because the previous image may be incompatible with the migrated schema." >&2
+                  docker compose -f apps/deployment/docker-compose.prd.yml stop --timeout 15 admin-api admin-web service-api service-web || true
+                  docker compose -f apps/deployment/docker-compose.prd.yml start loki vector || true
+                elif [ "$deployment_services_stopped" -eq 1 ]; then
+                  echo "Deployment failed before database migration; restarting the previously deployed services." >&2
+                  docker compose -f apps/deployment/docker-compose.prd.yml start || true
+                fi
+                collect_deploy_failure_diagnostics
+              fi
               exit "$status"
             }
-            trap on_deploy_failure EXIT
+            trap handle_deploy_exit EXIT
 
             if [ -z "$SERVER_DEPLOY_PATH" ] || [ ! -d "$SERVER_DEPLOY_PATH/.git" ]; then
               echo "SERVER_DEPLOY_PATH must point to an existing checkout of this repository." >&2
@@ -307,18 +410,33 @@ jobs:
             docker compose -f apps/deployment/docker-compose.prd.yml config --quiet
             docker network inspect "$APPS_RUNTIME_NETWORK" >/dev/null
             docker volume inspect "$ADMIN_API_UPLOADS_VOLUME" "$SERVICE_API_UPLOADS_VOLUME" >/dev/null
+            service_api_container=$(docker compose -f apps/deployment/docker-compose.prd.yml ps -q service-api)
+            if [ -z "$service_api_container" ]; then
+              echo "Cannot verify pgvector prerequisites because the current service-api container is unavailable." >&2
+              exit 1
+            fi
+            docker exec -i "$service_api_container" dotenvx run -f /app/env/.env.prd -- node --input-type=module - \
+              < apps/deployment/scripts/check-pgvector-prerequisite.mjs
             # Limit concurrent image extraction on the 1GiB host while speeding up pulls.
+            deployment_services_stopped=1
             docker compose -f apps/deployment/docker-compose.prd.yml stop --timeout 15
             if ! docker compose --parallel 2 -f apps/deployment/docker-compose.prd.yml pull; then
-              docker compose -f apps/deployment/docker-compose.prd.yml start
               exit 1
             fi
             for api in admin-api service-api; do
               docker compose -f apps/deployment/docker-compose.prd.yml run --rm --no-deps --entrypoint node "$api" -e "require('node:fs').accessSync('/app/data/uploads', require('node:fs').constants.W_OK)"
+            done
+            # Apply each API's pending migrations through its immutable image and its own DB config.
+            migration_started=1
+            for api in admin-api service-api; do
+              docker compose -f apps/deployment/docker-compose.prd.yml run --rm --no-deps --entrypoint dotenvx "$api" \
+                run -f /app/env/.env.prd -- ./node_modules/.bin/mikro-orm migration:up
             done
             # Warm each runtime separately to avoid concurrent Node startup peaks.
             for service in admin-api service-api admin-web service-web; do
               docker compose -f apps/deployment/docker-compose.prd.yml up -d --no-deps --wait --wait-timeout 900 "$service"
             done
             docker compose -f apps/deployment/docker-compose.prd.yml up -d --remove-orphans --wait --wait-timeout 900
+            deployment_services_stopped=0
+            trap - EXIT
             docker compose -f apps/deployment/docker-compose.prd.yml ps

@@ -1,8 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ApplicationError } from '@pkg/shared/common';
-import axios from 'axios';
 
-import { WEBHOOK_HTTP_TIMEOUT_MS } from '#webhook/webhook.config';
+import { createWebhookHttpClient } from '#webhook/webhook.config';
 import { type IWebhookAdapter, type WebhookMessage, type WebhookNotificationLevel } from '#webhook/webhook.interface';
 
 const LEVEL_ICONS: Record<WebhookNotificationLevel, string> = {
@@ -23,7 +22,7 @@ function createPayload(message: WebhookMessage): { text: string } {
 
 @Injectable()
 export class ChannelTalkWebhookAdapter implements IWebhookAdapter {
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createWebhookHttpClient();
 
   readonly providerName = 'channel-talk';
   private readonly logger = new Logger(ChannelTalkWebhookAdapter.name);
@@ -35,15 +34,15 @@ export class ChannelTalkWebhookAdapter implements IWebhookAdapter {
     this.logger.log('[Channel Talk Webhook] 웹훅 전송 요청');
     let res: { status: number, data: unknown };
     try {
-      res = await this.client.post(webhookUrl, payload, { timeout: WEBHOOK_HTTP_TIMEOUT_MS });
+      res = await this.client.post(webhookUrl, payload);
     }
     catch (err) {
-      this.logger.error('Channel Talk webhook request failed.', err instanceof Error ? err.stack : String(err));
+      this.logger.error(`Channel Talk webhook request failed. Error type: ${err instanceof Error ? err.name : 'UnknownError'}`);
       throw ApplicationError.from(err, { code: 'WEBHOOK_SEND_FAILED', status: HttpStatus.BAD_GATEWAY });
     }
 
     if (res.status < 200 || res.status >= 300) {
-      this.logger.warn(`Channel Talk webhook responded with ${res.status}: ${typeof res.data === 'string' ? res.data : JSON.stringify(res.data)}`);
+      this.logger.warn(`Channel Talk webhook responded with status ${res.status}`);
       throw new ApplicationError({ code: 'WEBHOOK_SEND_FAILED', status: HttpStatus.BAD_GATEWAY });
     }
 

@@ -1,4 +1,4 @@
-import { confirm, openModal, PageSection, SectionCard } from '@pkg/web-core/ui';
+import { confirm, openModal, PageSection, runAsyncAction, SectionCard } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
@@ -20,9 +20,9 @@ function MembershipManagementPage() {
   const memberships = useMemo(() => membershipsQuery.data?.items ?? [], [membershipsQuery.data?.items]);
   const selected = useMemo(() => memberships.find((membership) => membership.id === selectedId) ?? memberships[0], [memberships, selectedId]);
   const openEditor = (membership?: MembershipItemDto) => {
-    void openModal(MembershipEditor, { membership }).then((saved) => {
+    runAsyncAction(() => openModal(MembershipEditor, { membership }).then((saved) => {
       if (saved) void queryClient.invalidateQueries({ queryKey: getMembershipsControllerListV1QueryKey() });
-    });
+    }));
   };
   const deleteMembership = async (membership: MembershipItemDto) => {
     if (membership.isSystem || membership.customerCount > 0) return;
@@ -101,7 +101,7 @@ function MembershipManagementPage() {
                   hover:text-destructive
                 "
                 disabled={selected.isSystem || selected.customerCount > 0 || remove.isPending}
-                onClick={() => void deleteMembership(selected)}
+                onClick={() => runAsyncAction(() => deleteMembership(selected))}
               >
                 <Trash2 className="size-4 text-destructive" />
                 삭제

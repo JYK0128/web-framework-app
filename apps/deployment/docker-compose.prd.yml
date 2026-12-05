@@ -16,11 +16,19 @@ services:
       NODE_ENV: production
       PORT: ${ADMIN_API_PORT:?Set ADMIN_API_PORT}
       DOTENV_PRIVATE_KEY_PRD: ${ADMIN_API_DOTENV_PRIVATE_KEY_PRD:?Set ADMIN_API_DOTENV_PRIVATE_KEY_PRD}
+      USER_JWT_SECRET: ${ADMIN_API_USER_JWT_SECRET:?Set ADMIN_API_USER_JWT_SECRET}
+      MACHINE_JWT_SECRET: ${MACHINE_JWT_SECRET:?Set MACHINE_JWT_SECRET}
+      BFF_CLIENT_ID_SECRET: ${BFF_CLIENT_ID_SECRET:?Set the shared BFF client identity secret}
       SERVICE_API_URL: http://service-api:${SERVICE_API_PORT:?Set SERVICE_API_PORT}
       APP_BASE_URL: ${ADMIN_WEB_URL:?Set ADMIN_WEB_URL}
       LOKI_URL: http://loki:3100
+      AWS_CONFIG_FILE: /run/aws/rolesanywhere/config
+      AWS_PROFILE: app
+      AWS_SDK_LOAD_CONFIG: "1"
     volumes:
       - admin-api-uploads:/app/data/uploads
+      - /etc/aws/rolesanywhere/admin-api:/run/aws/rolesanywhere:ro
+      - /usr/local/bin/aws_signing_helper:/usr/local/bin/aws_signing_helper:ro
     networks:
       - runtime
     healthcheck:
@@ -42,6 +50,8 @@ services:
       API_BASE_URL: http://admin-api:${ADMIN_API_PORT:?Set ADMIN_API_PORT}
       APP_BASE_URL: ${ADMIN_WEB_URL:?Set ADMIN_WEB_URL}
       SESSION_SECRET: ${ADMIN_WEB_SESSION_SECRET:?Set ADMIN_WEB_SESSION_SECRET}
+      BFF_CLIENT_ID_SECRET: ${BFF_CLIENT_ID_SECRET:?Set the shared BFF client identity secret}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:?Set TRUSTED_PROXY_IPS to the IP addresses of the web ingress proxies}
     networks:
       - runtime
     healthcheck:
@@ -60,11 +70,19 @@ services:
       NODE_ENV: production
       PORT: ${SERVICE_API_PORT:?Set SERVICE_API_PORT}
       DOTENV_PRIVATE_KEY_PRD: ${SERVICE_API_DOTENV_PRIVATE_KEY_PRD:?Set SERVICE_API_DOTENV_PRIVATE_KEY_PRD}
+      USER_JWT_SECRET: ${SERVICE_API_USER_JWT_SECRET:?Set SERVICE_API_USER_JWT_SECRET}
+      MACHINE_JWT_SECRET: ${MACHINE_JWT_SECRET:?Set MACHINE_JWT_SECRET}
+      BFF_CLIENT_ID_SECRET: ${BFF_CLIENT_ID_SECRET:?Set the shared BFF client identity secret}
       ADMIN_API_URL: http://admin-api:${ADMIN_API_PORT:?Set ADMIN_API_PORT}
       APP_BASE_URL: ${SERVICE_WEB_URL:?Set SERVICE_WEB_URL}
       LOKI_URL: http://loki:3100
+      AWS_CONFIG_FILE: /run/aws/rolesanywhere/config
+      AWS_PROFILE: app
+      AWS_SDK_LOAD_CONFIG: "1"
     volumes:
       - service-api-uploads:/app/data/uploads
+      - /etc/aws/rolesanywhere/service-api:/run/aws/rolesanywhere:ro
+      - /usr/local/bin/aws_signing_helper:/usr/local/bin/aws_signing_helper:ro
     networks:
       - runtime
     healthcheck:
@@ -86,6 +104,8 @@ services:
       API_BASE_URL: http://service-api:${SERVICE_API_PORT:?Set SERVICE_API_PORT}
       APP_BASE_URL: ${SERVICE_WEB_URL:?Set SERVICE_WEB_URL}
       SESSION_SECRET: ${SERVICE_WEB_SESSION_SECRET:?Set SERVICE_WEB_SESSION_SECRET}
+      BFF_CLIENT_ID_SECRET: ${BFF_CLIENT_ID_SECRET:?Set the shared BFF client identity secret}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:?Set TRUSTED_PROXY_IPS to the IP addresses of the web ingress proxies}
     networks:
       - runtime
     healthcheck:

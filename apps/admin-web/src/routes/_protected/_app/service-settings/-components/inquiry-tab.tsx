@@ -36,7 +36,7 @@ export const InquiryTab = forwardRef<InquiryTabHandle, InquiryTabProps>(function
     <inqForm.AppForm>
       <FormLayout
         id="inquiry-form"
-        onSubmit={() => void inqForm.handleSubmit()}
+        onSubmit={() => inqForm.handleSubmit()}
         className="flex flex-col gap-6"
       >
         <SectionCard

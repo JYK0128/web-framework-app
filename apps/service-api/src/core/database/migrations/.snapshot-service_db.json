@@ -8,40 +8,6 @@
       "name": "account",
       "schema": "public",
       "columns": {
-        "accessToken": {
-          "name": "accessToken",
-          "type": "text",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "text"
-        },
-        "accessTokenExpiresAt": {
-          "name": "accessTokenExpiresAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
         "accountId": {
           "name": "accountId",
           "type": "varchar(255)",
@@ -144,23 +110,6 @@
           "enumItems": [],
           "mappedType": "string"
         },
-        "idToken": {
-          "name": "idToken",
-          "type": "text",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "text"
-        },
         "metadata": {
           "name": "metadata",
           "type": "jsonb",
@@ -202,7 +151,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": false,
+          "unique": true,
           "length": 255,
           "precision": null,
           "scale": null,
@@ -211,57 +160,6 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "string"
-        },
-        "refreshToken": {
-          "name": "refreshToken",
-          "type": "text",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "text"
-        },
-        "refreshTokenExpiresAt": {
-          "name": "refreshTokenExpiresAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "text"
         },
         "updatedAt": {
           "name": "updatedAt",
@@ -325,6 +223,18 @@
           "keyName": "account_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "providerId",
+            "accountId"
+          ],
+          "composite": true,
+          "constraint": true,
+          "keyName": "account_provider_account_unique",
+          "primary": false,
+          "unique": true,
+          "expression": "CREATE UNIQUE INDEX account_provider_account_unique ON public.account USING btree (\"providerId\", \"accountId\")"
         }
       ],
       "checks": [],
@@ -641,6 +551,330 @@
       "comment": null
     },
     {
+      "name": "event_outbox",
+      "schema": "public",
+      "columns": {
+        "attempts": {
+          "name": "attempts",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "availableAt": {
+          "name": "availableAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "createdBy": {
+          "name": "createdBy",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "deletedAt": {
+          "name": "deletedAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "deletedBy": {
+          "name": "deletedBy",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "eventName": {
+          "name": "eventName",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "id": {
+          "name": "id",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "lastErrorType": {
+          "name": "lastErrorType",
+          "type": "varchar(100)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 100,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "lastFailedAt": {
+          "name": "lastFailedAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "lockToken": {
+          "name": "lockToken",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "lockedUntil": {
+          "name": "lockedUntil",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "json"
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "json"
+        },
+        "publishedAt": {
+          "name": "publishedAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "updatedBy": {
+          "name": "updatedBy",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "publishedAt",
+            "availableAt",
+            "createdAt"
+          ],
+          "composite": true,
+          "constraint": false,
+          "keyName": "event_outbox_pending_index",
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX event_outbox_pending_index ON public.event_outbox USING btree (\"publishedAt\", \"availableAt\", \"createdAt\")"
+        },
+        {
+          "columnNames": [
+            "id"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "event_outbox_pkey",
+          "primary": true,
+          "unique": true
+        }
+      ],
+      "checks": [],
+      "triggers": [],
+      "foreignKeys": {},
+      "comment": null
+    },
+    {
       "name": "faq",
       "schema": "public",
       "columns": {
@@ -676,9 +910,9 @@
           "comment": null,
           "collation": null,
           "enumItems": [
-            "계정",
-            "서비스 이용",
-            "검증"
+            "\uacc4\uc815",
+            "\uc11c\ube44\uc2a4 \uc774\uc6a9",
+            "\uac80\uc99d"
           ],
           "mappedType": "enum"
         },
@@ -885,13 +1119,274 @@
       "checks": [
         {
           "name": "faq_category_check",
-          "expression": "\"category\" in ('계정', '서비스 이용', '검증')",
-          "definition": "check (\"category\" in ('계정', '서비스 이용', '검증'))",
+          "expression": "\"category\" in ('\uacc4\uc815', '\uc11c\ube44\uc2a4 \uc774\uc6a9', '\uac80\uc99d')",
+          "definition": "check (\"category\" in ('\uacc4\uc815', '\uc11c\ube44\uc2a4 \uc774\uc6a9', '\uac80\uc99d'))",
           "columnName": "category"
         }
       ],
       "triggers": [],
       "foreignKeys": {},
+      "comment": null
+    },
+    {
+      "name": "faq_embedding",
+      "schema": "public",
+      "columns": {
+        "contentHash": {
+          "name": "contentHash",
+          "type": "varchar(32)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 32,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "embedding": {
+          "name": "embedding",
+          "type": "vector(1536)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "unknown"
+        },
+        "faqId": {
+          "name": "faqId",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": "now()",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "faqId"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "faq_embedding_pkey",
+          "primary": true,
+          "unique": true,
+          "expression": "CREATE UNIQUE INDEX faq_embedding_pkey ON public.faq_embedding USING btree (\"faqId\")"
+        }
+      ],
+      "checks": [],
+      "triggers": [],
+      "foreignKeys": {
+        "faq_embedding_faq_fk": {
+          "columnNames": [
+            "faqId"
+          ],
+          "constraintName": "faq_embedding_faq_fk",
+          "localTableName": "public.faq_embedding",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.faq",
+          "updateRule": "cascade",
+          "deleteRule": "cascade"
+        }
+      },
+      "comment": null
+    },
+    {
+      "name": "faq_embedding_retry",
+      "schema": "public",
+      "columns": {
+        "attempts": {
+          "name": "attempts",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
+        },
+        "contentHash": {
+          "name": "contentHash",
+          "type": "varchar(32)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 32,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "faqId": {
+          "name": "faqId",
+          "type": "varchar(255)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "retryAt": {
+          "name": "retryAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": "now()",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "faqId"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "faq_embedding_retry_pkey",
+          "primary": true,
+          "unique": true,
+          "expression": "CREATE UNIQUE INDEX faq_embedding_retry_pkey ON public.faq_embedding_retry USING btree (\"faqId\")"
+        }
+      ],
+      "checks": [],
+      "triggers": [],
+      "foreignKeys": {
+        "faq_embedding_retry_faq_fk": {
+          "columnNames": [
+            "faqId"
+          ],
+          "constraintName": "faq_embedding_retry_faq_fk",
+          "localTableName": "public.faq_embedding_retry",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.faq",
+          "updateRule": "cascade",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -2183,9 +2678,9 @@
           "comment": null,
           "collation": null,
           "enumItems": [
-            "계정",
-            "서비스 이용",
-            "검증"
+            "\uacc4\uc815",
+            "\uc11c\ube44\uc2a4 \uc774\uc6a9",
+            "\uac80\uc99d"
           ],
           "mappedType": "enum"
         },
@@ -2426,8 +2921,8 @@
       "checks": [
         {
           "name": "qna_category_check",
-          "expression": "\"category\" in ('계정', '서비스 이용', '검증')",
-          "definition": "check (\"category\" in ('계정', '서비스 이용', '검증'))",
+          "expression": "\"category\" in ('\uacc4\uc815', '\uc11c\ube44\uc2a4 \uc774\uc6a9', '\uac80\uc99d')",
+          "definition": "check (\"category\" in ('\uacc4\uc815', '\uc11c\ube44\uc2a4 \uc774\uc6a9', '\uac80\uc99d'))",
           "columnName": "category"
         }
       ],
@@ -2461,26 +2956,9 @@
       "comment": null
     },
     {
-      "name": "refresh_token",
+      "name": "revoked_auth_family",
       "schema": "public",
       "columns": {
-        "createdAt": {
-          "name": "createdAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
         "expiresAt": {
           "name": "expiresAt",
           "type": "timestamptz(6)",
@@ -2500,61 +2978,10 @@
         },
         "familyId": {
           "name": "familyId",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
-        "id": {
-          "name": "id",
-          "type": "varchar(255)",
+          "type": "uuid",
           "unsigned": false,
           "autoincrement": false,
           "primary": true,
-          "nullable": false,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
-        "idleExpiresAt": {
-          "name": "idleExpiresAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "rememberMe": {
-          "name": "rememberMe",
-          "type": "boolean",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
           "nullable": false,
           "unique": false,
           "length": null,
@@ -2564,122 +2991,59 @@
           "comment": null,
           "collation": null,
           "enumItems": [],
-          "mappedType": "boolean"
-        },
-        "revokedAt": {
-          "name": "revokedAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "tokenHash": {
-          "name": "tokenHash",
-          "type": "varchar(64)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": true,
-          "length": 64,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
-        "usedAt": {
-          "name": "usedAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "userId": {
-          "name": "userId",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
-            "id"
+            "expiresAt"
           ],
           "composite": false,
-          "constraint": true,
-          "keyName": "refresh_token_pkey",
-          "primary": true,
-          "unique": true
+          "constraint": false,
+          "keyName": "revoked_auth_family_expires_at_idx",
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX revoked_auth_family_expires_at_idx ON public.revoked_auth_family USING btree (\"expiresAt\")"
         },
         {
           "columnNames": [
-            "tokenHash"
+            "familyId"
           ],
           "composite": false,
           "constraint": true,
-          "keyName": "refresh_token_tokenHash_unique",
-          "primary": false,
+          "keyName": "revoked_auth_family_pkey",
+          "primary": true,
           "unique": true,
-          "expression": "CREATE UNIQUE INDEX \"refresh_token_tokenHash_unique\" ON public.refresh_token USING btree (\"tokenHash\")"
+          "expression": "CREATE UNIQUE INDEX revoked_auth_family_pkey ON public.revoked_auth_family USING btree (\"familyId\")"
         }
       ],
       "checks": [],
       "triggers": [],
-      "foreignKeys": {
-        "refresh_token_userId_foreign": {
-          "columnNames": [
-            "userId"
-          ],
-          "constraintName": "refresh_token_userId_foreign",
-          "localTableName": "public.refresh_token",
-          "referencedColumnNames": [
-            "id"
-          ],
-          "referencedTableName": "public.user",
-          "deleteRule": "cascade"
-        }
-      },
+      "foreignKeys": {},
       "comment": null
     },
     {
       "name": "role",
       "schema": "public",
       "columns": {
+        "authVersion": {
+          "name": "authVersion",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "code": {
           "name": "code",
           "type": "varchar(50)",
@@ -2930,187 +3294,6 @@
       "comment": null
     },
     {
-      "name": "session",
-      "schema": "public",
-      "columns": {
-        "createdAt": {
-          "name": "createdAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "expiresAt": {
-          "name": "expiresAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "id": {
-          "name": "id",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": true,
-          "nullable": false,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
-        "ipAddress": {
-          "name": "ipAddress",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
-        "token": {
-          "name": "token",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": true,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
-        "updatedAt": {
-          "name": "updatedAt",
-          "type": "timestamptz(6)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 6,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
-        "userAgent": {
-          "name": "userAgent",
-          "type": "text",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "text"
-        },
-        "userId": {
-          "name": "userId",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        }
-      },
-      "indexes": [
-        {
-          "columnNames": [
-            "id"
-          ],
-          "composite": false,
-          "constraint": true,
-          "keyName": "session_pkey",
-          "primary": true,
-          "unique": true
-        },
-        {
-          "columnNames": [
-            "token"
-          ],
-          "composite": false,
-          "constraint": true,
-          "keyName": "session_token_unique",
-          "primary": false,
-          "unique": true
-        }
-      ],
-      "checks": [],
-      "triggers": [],
-      "foreignKeys": {
-        "session_userId_foreign": {
-          "columnNames": [
-            "userId"
-          ],
-          "constraintName": "session_userId_foreign",
-          "localTableName": "public.session",
-          "referencedColumnNames": [
-            "id"
-          ],
-          "referencedTableName": "public.user",
-          "deleteRule": "cascade"
-        }
-      },
-      "comment": null
-    },
-    {
       "name": "support_message",
       "schema": "public",
       "columns": {
@@ -3346,6 +3529,31 @@
           "keyName": "support_message_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "room_id",
+            "createdAt",
+            "id"
+          ],
+          "composite": true,
+          "constraint": false,
+          "keyName": "support_message_room_created_at_index",
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX support_message_room_created_at_index ON public.support_message USING btree (room_id, \"createdAt\" DESC, id DESC)",
+          "columns": [
+            {
+              "name": "room_id"
+            },
+            {
+              "name": "createdAt",
+              "sort": "DESC"
+            },
+            {
+              "name": "id"
+            }
+          ]
         }
       ],
       "checks": [],
@@ -3614,6 +3822,18 @@
           "keyName": "support_room_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "status",
+            "lastMessageAt"
+          ],
+          "composite": true,
+          "constraint": false,
+          "keyName": "support_room_status_last_message_at_index",
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX support_room_status_last_message_at_index ON public.support_room USING btree (status, \"lastMessageAt\")"
         }
       ],
       "checks": [],
@@ -3668,8 +3888,10 @@
             "operation",
             "maintenance",
             "inquiry",
+            "webhook",
             "notification",
-            "oauth"
+            "oauth",
+            "faqAi"
           ],
           "mappedType": "enum"
         },
@@ -3879,8 +4101,8 @@
       "checks": [
         {
           "name": "system_config_code_check",
-          "expression": "\"code\" in ('operation', 'maintenance', 'inquiry', 'notification', 'oauth')",
-          "definition": "check (\"code\" in ('operation', 'maintenance', 'inquiry', 'notification', 'oauth'))",
+          "expression": "\"code\" in ('operation', 'maintenance', 'inquiry', 'webhook', 'notification', 'oauth', 'faqAi')",
+          "definition": "check (\"code\" in ('operation', 'maintenance', 'inquiry', 'webhook', 'notification', 'oauth', 'faqAi'))",
           "columnName": "code"
         }
       ],
@@ -4403,23 +4625,6 @@
       "name": "twoFactor",
       "schema": "public",
       "columns": {
-        "backupCodes": {
-          "name": "backupCodes",
-          "type": "varchar(255)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 255,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
         "createdAt": {
           "name": "createdAt",
           "type": "timestamptz(6)",
@@ -4522,6 +4727,23 @@
           "enumItems": [],
           "mappedType": "string"
         },
+        "lastUsedStep": {
+          "name": "lastUsedStep",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "lockedUntil": {
           "name": "lockedUntil",
           "type": "timestamptz(6)",
@@ -4614,7 +4836,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": false,
+          "unique": true,
           "length": 255,
           "precision": null,
           "scale": null,
@@ -4652,6 +4874,17 @@
           "keyName": "twoFactor_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "user"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "twoFactor_user_unique",
+          "primary": false,
+          "unique": true,
+          "expression": "CREATE UNIQUE INDEX \"twoFactor_user_unique\" ON public.\"twoFactor\" USING btree (\"user\")"
         }
       ],
       "checks": [],
@@ -4996,6 +5229,23 @@
       "name": "user",
       "schema": "public",
       "columns": {
+        "authVersion": {
+          "name": "authVersion",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "banExpires": {
           "name": "banExpires",
           "type": "timestamptz(6)",

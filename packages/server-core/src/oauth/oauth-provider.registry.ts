@@ -17,6 +17,8 @@ export const OAUTH_PROVIDER_IDS = [
   'x',
 ] as const;
 
+const MAX_PROVIDER_ACCOUNT_ID_LENGTH = 255;
+
 export type OAuthProviderId = (typeof OAUTH_PROVIDER_IDS)[number];
 
 export interface OAuthProviderStrategy {
@@ -37,7 +39,7 @@ const kakaoStrategy: OAuthProviderStrategy = {
 
 const naverStrategy: OAuthProviderStrategy = {
   includeStateInTokenRequest: true,
-  normalizeIdentity: (payload, config) => normalizeGenericIdentity(payload, config, isRecord(payload.response) ? true : undefined),
+  normalizeIdentity: (payload, config) => normalizeGenericIdentity(payload, config),
 };
 
 const providerStrategies: Record<OAuthProviderId, OAuthProviderStrategy> = {
@@ -78,23 +80,37 @@ function normalizeGenericIdentity(payload: Record<string, unknown>, config: OAut
   const mappedName = config.namePath ? firstString(payload, [config.namePath]) : '';
   const mappedVerification = config.emailVerifiedPath ? valueAtPath(payload, config.emailVerifiedPath) : undefined;
   const email = mappedEmail || firstString(response, ['email']) || firstString(kakaoAccount, ['email']) || firstString(payload, ['email']);
-  const mappedEmailVerified = mappedVerification === true
-    || (typeof mappedVerification === 'string' && ['true', 'yes', '1', 'verified'].includes(mappedVerification.toLowerCase()));
-  const verified = providerVerified ?? (
-    mappedEmailVerified
-    || response.email_verified === true
-    || response.verified_email === true
-    || payload.email_verified === true
-    || payload.verified_email === true
-  );
+  const verified = providerVerified ?? (config.emailVerifiedPath
+    ? isVerifiedValue(mappedVerification)
+    : isVerifiedValue(response.email_verified)
+      || isVerifiedValue(response.verified_email)
+      || isVerifiedValue(payload.email_verified)
+      || isVerifiedValue(payload.verified_email));
   const id = mappedId || firstString(response, ['sub', 'id']) || firstString(payload, ['sub', 'id']);
   const name = mappedName || firstString(response, ['name', 'nickname'])
     || firstString(payload, ['name', 'nickname'])
     || firstString(asRecord(payload.properties), ['nickname'])
     || firstString(profile, ['nickname'])
     || email;
-  if (!id || !email || !verified) throw new ApplicationError({ code: 'OAUTH_IDENTITY_INCOMPLETE', status: HttpStatus.BAD_GATEWAY });
-  return { id, email, name, emailVerified: true };
+  if (!id || exceedsCharacterLimit(id, MAX_PROVIDER_ACCOUNT_ID_LENGTH)) {
+    throw new ApplicationError({ code: 'OAUTH_IDENTITY_INCOMPLETE', status: HttpStatus.BAD_GATEWAY });
+  }
+  return { id, email, name, emailVerified: verified };
+}
+
+function isVerifiedValue(value: unknown): boolean {
+  return value === true
+    || (typeof value === 'string' && ['true', 'yes', '1', 'verified'].includes(value.trim().toLowerCase()));
+}
+
+function exceedsCharacterLimit(value: string, maxCharacters: number): boolean {
+  if (value.length <= maxCharacters) return false;
+  let characters = 0;
+  for (const _character of value) {
+    characters += 1;
+    if (characters > maxCharacters) return true;
+  }
+  return false;
 }
 
 function valueAtPath(value: unknown, path: string): unknown {

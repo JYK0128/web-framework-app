@@ -14,6 +14,9 @@ export type RoleCode = (typeof RoleCode)[keyof typeof RoleCode] | (string & {});
 
 @Entity({ tableName: 'role' })
 export class Role extends BaseEntity {
+  @Property({ type: 'integer', default: 0 })
+  authVersion: Opt<number> = 0;
+
   @OneToMany(() => User, (user) => user.role)
   users = new Collection<User>(this);
 

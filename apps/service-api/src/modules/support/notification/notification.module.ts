@@ -6,12 +6,13 @@ import { CheckUnansweredSupportRoomsHandler } from '~/modules/support/notificati
 import { InquiryWebhookService } from '~/modules/support/notification/inquiry-webhook.service';
 import { SupportInquiryScheduler } from '~/modules/support/notification/support-inquiry.scheduler';
 import { SupportRoomCreatedWebhookHandler } from '~/modules/support/notification/support-room-created-webhook.handler';
+import { SupportRoomRealtimeHandler } from '~/modules/support/notification/support-room-realtime.handler';
 import { SupportRoomsModule } from '~/modules/support/room/rooms.module';
 import { SystemConfigsModule } from '~/modules/system-config/system-configs.module';
 
 @Module({
   imports: [CqrsModule, SystemConfigsModule, SupportRoomsModule],
-  providers: [CheckUnansweredSupportRoomsHandler, AutoCloseSupportRoomsHandler, InquiryWebhookService, SupportInquiryScheduler, SupportRoomCreatedWebhookHandler],
+  providers: [CheckUnansweredSupportRoomsHandler, AutoCloseSupportRoomsHandler, InquiryWebhookService, SupportInquiryScheduler, SupportRoomCreatedWebhookHandler, SupportRoomRealtimeHandler],
   exports: [InquiryWebhookService],
 })
 export class SupportNotificationModule {}

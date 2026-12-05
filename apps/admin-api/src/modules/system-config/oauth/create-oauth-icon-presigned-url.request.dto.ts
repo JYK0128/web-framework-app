@@ -1,13 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BaseDto } from '@pkg/server-core/http/dto/base';
-import { IsIn, IsInt, IsNotEmpty, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
 
 import { SECURITY_CONFIG } from '~/app.config';
 
 export class CreateOAuthIconPresignedUrlRequestDto extends BaseDto {
-  @ApiProperty({ example: 'google.png' })
+  @ApiProperty({ example: 'google.png', maxLength: 255 })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255)
   filename!: string;
 
   @ApiProperty({ enum: ['image/png', 'image/jpeg', 'image/webp'], example: 'image/png' })

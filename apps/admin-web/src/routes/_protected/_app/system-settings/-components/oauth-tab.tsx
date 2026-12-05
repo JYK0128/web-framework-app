@@ -106,11 +106,13 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
         fileSize: iconFile.size,
       });
       try {
+        const form = new FormData();
+        for (const [name, value] of Object.entries(presigned.fields)) form.append(name, value);
+        form.append('file', iconFile);
         const response = await fetch(presigned.uploadUrl, {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': iconFile.type || 'image/png' },
-          body: iconFile,
+          method: presigned.method,
+          credentials: 'omit',
+          ...(presigned.method === 'POST' ? { body: form } : { headers: { 'Content-Type': iconFile.type || 'image/png' }, body: iconFile }),
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
       }
@@ -196,7 +198,7 @@ export const OAuthTab = forwardRef<OAuthTabHandle, OAuthTabProps>(function OAuth
     <oauthForm.AppForm>
       <FormLayout
         id="oauth-form"
-        onSubmit={() => void oauthForm.handleSubmit()}
+        onSubmit={() => oauthForm.handleSubmit()}
         className="
           w-full
           lg:h-full lg:overflow-hidden

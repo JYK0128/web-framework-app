@@ -1,4 +1,4 @@
-import { AppIcon, ScreenLayout } from '@pkg/web-core/ui';
+import { AppIcon, runAsyncAction, ScreenLayout } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { Loader2, LogOut } from 'lucide-react';
@@ -63,7 +63,7 @@ export function OnboardingLayout({ icon, title, description, footer, children }:
             hover:text-foreground
             disabled:opacity-50
           "
-          onClick={() => void logout()}
+          onClick={() => runAsyncAction(logout)}
         >
           {logoutMutation.isPending
             ? <Loader2 className="size-3.5 animate-spin" />

@@ -1,7 +1,7 @@
 import { ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { ApiEnumOptional } from '@pkg/server-core/http/decorators';
+import { ApiEnumOptional, ToNumber } from '@pkg/server-core/http/decorators';
 import { QueryRequestDtoFor, SortDirection } from '@pkg/server-core/http/dto/request';
-import { IsEnum, IsIn, IsOptional } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 import { Faq, FaqCategory } from '~/core/database/entities/faqs';
 
@@ -16,6 +16,20 @@ const GetPublicFaqsRequestDtoBase = QueryRequestDtoFor<Faq>()({
 
 @ApiSchema({ name: 'GetPublicFaqsRequest' })
 export class GetPublicFaqsRequestDto extends GetPublicFaqsRequestDtoBase {
+  @ApiPropertyOptional({ type: String, maxLength: 1_000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1_000)
+  override search?: string;
+
+  @ApiPropertyOptional({ type: 'number', default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @ToNumber()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  override limit = 20;
+
   @ApiPropertyOptional({ enum: FaqCategory, description: 'FAQ 카테고리' })
   @IsOptional()
   @IsEnum(FaqCategory)

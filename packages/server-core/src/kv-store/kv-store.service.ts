@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { type IncrementWithBlockResult, KV_ADAPTER, type KvAdapter } from './kv-store.interface';
+import { type IncrementWithBlockResult, KV_ADAPTER, type KvAdapter, type KvConditionalSet } from './kv-store.interface';
 
 @Injectable()
 export class KvStore implements KvAdapter {
@@ -21,12 +21,24 @@ export class KvStore implements KvAdapter {
     return this.adapter.getAndDelete<T>(key);
   }
 
+  move<T = string>(sourceKey: string, destinationKey: string): Promise<T | null> {
+    return this.adapter.move<T>(sourceKey, destinationKey);
+  }
+
   set(key: string, value: unknown, ttlSeconds?: number): Promise<void> {
     return this.adapter.set(key, value, ttlSeconds);
   }
 
   setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
     return this.adapter.setIfAbsent(key, value, ttlSeconds);
+  }
+
+  setIfValue(key: string, expectedValue: string, value: string, ttlSeconds: number): Promise<boolean> {
+    return this.adapter.setIfValue(key, expectedValue, value, ttlSeconds);
+  }
+
+  setIfValues(operations: KvConditionalSet[]): Promise<boolean> {
+    return this.adapter.setIfValues(operations);
   }
 
   setOrThrow(key: string, value: string, ttlSeconds?: number): Promise<void> {
@@ -65,12 +77,20 @@ export class KvStore implements KvAdapter {
     return this.adapter.hSet(key, fieldOrRecord, value);
   }
 
+  hSetAndExtendTtl(key: string, field: string, value: string, ttlSeconds: number): Promise<number> {
+    return this.adapter.hSetAndExtendTtl(key, field, value, ttlSeconds);
+  }
+
   hGetAll(key: string): Promise<Record<string, string>> {
     return this.adapter.hGetAll(key);
   }
 
   hDel(key: string, field: string): Promise<void> {
     return this.adapter.hDel(key, field);
+  }
+
+  hDelIfKeyValue(key: string, field: string, conditionKey: string, expectedValue: string | null): Promise<boolean> {
+    return this.adapter.hDelIfKeyValue(key, field, conditionKey, expectedValue);
   }
 
   ping(): Promise<boolean> {

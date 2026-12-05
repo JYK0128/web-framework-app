@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Public, SwaggerApiResponse } from '@pkg/server-core/http/decorators';
 
 import { GetEventQuery } from '~/modules/event/get-event.query';
@@ -20,6 +21,7 @@ export class EventsController {
   constructor(private readonly queryBus: QueryBus) {}
 
   @ApiOperation({ summary: '이벤트 전체 및 단계별 집계 조회', operationId: 'EventsController_getEventSummary_v1' })
+  @Throttle({ default: { limit: 30, ttl: 60_000 }, anonymousClient: { limit: 30, ttl: 60_000 } })
   @ApiQuery({
     name: 'filters',
     required: false,

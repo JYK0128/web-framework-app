@@ -1,20 +1,21 @@
 import { DateUtil, z } from '@pkg/shared/common';
 import { SERVICE_AUTH_POLICY_CONFIG } from '@pkg/shared/policy';
 import { useHashTab } from '@pkg/web-core/hooks';
-import { ActionCard, Button, confirm, openModal, PageSection, SectionCard, Separator, Tabs, TabsList, TabsTrigger } from '@pkg/web-core/ui';
+import { ActionCard, Button, confirm, openModal, PageSection, runAsyncAction, SectionCard, Separator, Tabs, TabsList, TabsTrigger } from '@pkg/web-core/ui';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { FileText, KeyRound, Mail, Phone, ShieldCheck, TriangleAlert, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { getAuthControllerMeV1QueryKey, useAuthControllerDisableTwoFactorV1, useAuthControllerUnregisterV1, useAuthControllerVerifyPhoneNumberV1 } from '~/.generated/api/endpoints/auth/auth';
+import { getAuthControllerMeV1QueryKey, useAuthControllerCreatePhoneVerificationV1, useAuthControllerUnregisterV1, useAuthControllerVerifyPhoneNumberV1 } from '~/.generated/api/endpoints/auth/auth';
 import { useServiceTermsControllerGetAgreementsV1 } from '~/.generated/api/endpoints/service-terms/service-terms';
 import type { MeResponse } from '~/.generated/api/model';
 import { browserEnv } from '~/lib/browser-env';
 
 import { ProfileChangePasswordModal } from './profile/-components/change-password-modal';
 import { ProfileTermsTab } from './profile/-components/terms-tab';
+import { ProfileTwoFactorDisableModal } from './profile/-components/two-factor-disable-modal';
 import { ProfileTwoFactorSetupModal } from './profile/-components/two-factor-setup-modal';
 
 const PROFILE_TABS = ['overview', 'terms'] as const;
@@ -82,6 +83,7 @@ function canLoadAgreements(
 
 function usePhoneNumberVerificationReturn(params: { identityVerificationId?: string, code?: string, message?: string }) {
   const { identityVerificationId, code, message } = params;
+  const navigate = useNavigate({ from: Route.fullPath });
   const queryClient = useQueryClient();
   const router = useRouter();
   const verifyPhoneNumber = useAuthControllerVerifyPhoneNumberV1({
@@ -100,6 +102,13 @@ function usePhoneNumberVerificationReturn(params: { identityVerificationId?: str
   useEffect(() => {
     if ((!identityVerificationId && !code) || processedRef.current) return;
     processedRef.current = true;
+    void navigate({
+      replace: true,
+      search: (previous) => {
+        const { identityVerificationId: _identityVerificationId, code: _code, message: _message, ...search } = previous;
+        return search;
+      },
+    });
     async function processReturn() {
       try {
         if (code) {
@@ -114,7 +123,7 @@ function usePhoneNumberVerificationReturn(params: { identityVerificationId?: str
       }
     }
     void processReturn();
-  }, [identityVerificationId, code, message, verifyPhoneNumber, queryClient, router]);
+  }, [identityVerificationId, code, message, verifyPhoneNumber, queryClient, router, navigate]);
 
   return { error, setError, verifyPhoneNumber };
 }
@@ -125,8 +134,8 @@ function ProfilePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
-  const disableTwoFactor = useAuthControllerDisableTwoFactorV1();
   const unregister = useAuthControllerUnregisterV1();
+  const createPhoneVerification = useAuthControllerCreatePhoneVerificationV1();
   const policy = SERVICE_AUTH_POLICY_CONFIG;
   const agreementsQuery = useServiceTermsControllerGetAgreementsV1({
     query: {
@@ -157,19 +166,20 @@ function ProfilePage() {
   ];
   const securityScore = securityChecks.filter((check) => check.passed).length;
   const openPasswordChange = () => {
-    void openModal(ProfileChangePasswordModal).then(async (changed) => {
+    runAsyncAction(() => openModal(ProfileChangePasswordModal).then(async (changed) => {
       if (changed) await updateUser((current) => ({ ...current, passwordUpdatedAt: new Date().toISOString(), passwordExpired: false, providers: current.providers.includes('credential') ? current.providers : [...current.providers, 'credential'] }));
-    });
+    }));
   };
   const openPhoneVerification = async () => {
     const { portoneStoreId: storeId, portoneChannelKey: channelKey } = browserEnv;
     setPhoneNumberVerificationError('');
     try {
+      const { identityVerificationId } = await createPhoneVerification.mutateAsync({ data: {} });
       const redirectUrl = new URL(window.location.href);
       for (const key of ['identityVerificationId', 'code', 'message']) redirectUrl.searchParams.delete(key);
       const result = await PortOne.requestIdentityVerification({
         storeId,
-        identityVerificationId: `idv_${crypto.randomUUID()}`,
+        identityVerificationId,
         channelKey,
         windowType: { pc: 'REDIRECTION', mobile: 'REDIRECTION' },
         redirectUrl: redirectUrl.toString(),
@@ -178,6 +188,7 @@ function ProfilePage() {
         if (result?.code && !result.code.toUpperCase().includes('CANCEL')) setPhoneNumberVerificationError(result.message || '본인인증에 실패했습니다.');
         return;
       }
+      if (result.identityVerificationId !== identityVerificationId) throw new Error('본인확인 요청 ID가 일치하지 않습니다.');
       verifyPhoneNumber.mutate({ data: { identityVerificationId: result.identityVerificationId } });
     }
     catch (error) {
@@ -191,10 +202,8 @@ function ProfilePage() {
       if (enabled) await updateUser((current) => ({ ...current, twoFactorEnabled: true }));
       return;
     }
-    const confirmed = await confirm({ title: '2단계 인증 해제', description: '현재 계정의 2단계 인증을 해제할까요?', confirmLabel: '해제', tone: 'danger' });
-    if (!confirmed) return;
-    await disableTwoFactor.mutateAsync();
-    await updateUser((current) => ({ ...current, twoFactorEnabled: false }));
+    const disabled = await openModal(ProfileTwoFactorDisableModal);
+    if (disabled) await updateUser((current) => ({ ...current, twoFactorEnabled: false }));
   };
   const unregisterAccount = async () => {
     const confirmed = await confirm({ title: '계정 탈퇴', description: '현재 계정을 탈퇴할까요? 탈퇴 후에는 로그인할 수 없습니다.', confirmLabel: '탈퇴', tone: 'danger' });
@@ -295,7 +304,7 @@ function ProfilePage() {
                           variant="ghost"
                         >
                           <ActionCard.Actions>
-                            <Button type="button" variant="outline" size="sm" disabled={disableTwoFactor.isPending} onClick={() => void toggleTwoFactor()}>
+                            <Button type="button" variant="outline" size="sm" onClick={() => runAsyncAction(toggleTwoFactor)}>
                               {user.twoFactorEnabled ? '2FA 해제' : '2FA 설정'}
                             </Button>
                           </ActionCard.Actions>
@@ -309,7 +318,7 @@ function ProfilePage() {
                         variant="destructive"
                       >
                         <ActionCard.Actions>
-                          <Button type="button" variant="destructive" size="sm" disabled={unregister.isPending} onClick={() => void unregisterAccount()}>
+                          <Button type="button" variant="destructive" size="sm" disabled={unregister.isPending} onClick={() => runAsyncAction(unregisterAccount)}>
                             계정 탈퇴
                           </Button>
                         </ActionCard.Actions>

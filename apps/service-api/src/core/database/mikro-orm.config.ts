@@ -20,7 +20,8 @@ export default defineConfig({
   namingStrategy: EntityCaseNamingStrategy,
   persistOnCreate: false,
   ignoreUndefinedInQuery: true,
-  debug: env.NODE_ENV !== 'production',
+  // Keep query diagnostics in development without interpolating bound values into SQL logs.
+  debug: env.NODE_ENV !== 'production' ? ['query', 'schema', 'discovery', 'info'] : false,
   slowQueryThreshold: 1_000,
   slowQueryLoggerFactory: (options) => new DefaultLogger({
     ...options,

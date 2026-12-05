@@ -14,6 +14,8 @@ export type UserNotification = {
 };
 
 export class UserNotificationCreatedEvent {
+  static readonly brokerEventName = 'UserNotificationCreatedEvent';
+
   constructor(
     readonly userId: string,
     readonly notification: UserNotification,

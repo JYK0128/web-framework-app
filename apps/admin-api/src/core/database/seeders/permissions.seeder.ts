@@ -2,7 +2,7 @@ import type { EntityManager } from '@mikro-orm/core';
 import { Seeder } from '@mikro-orm/seeder';
 import { ALL_ADMIN_PERMISSIONS } from '@pkg/shared';
 
-import { Permission as PermissionEntity } from '~/core/database/entities/auth.extensions';
+import { Permission as PermissionEntity, Role } from '~/core/database/entities/auth.extensions';
 
 export class PermissionsSeeder extends Seeder {
   async run(em: EntityManager): Promise<void> {
@@ -12,6 +12,15 @@ export class PermissionsSeeder extends Seeder {
     for (const permission of storedPermissions) {
       if (!permissionCodes.has(permission.code) && !permission.deletedAt) {
         permission.deletedAt = new Date();
+      }
+    }
+
+    const roles = await em.find(Role, {}, { filters: false });
+    for (const role of roles) {
+      const activePermissions = role.permissions.filter((code) => permissionCodes.has(code));
+      if (activePermissions.length !== role.permissions.length) {
+        role.permissions = activePermissions;
+        role.authVersion += 1;
       }
     }
 

@@ -8,11 +8,13 @@
 import type { NotificationConfigDto } from './notificationConfigDto';
 import type { OAuthConfigDto } from './oAuthConfigDto';
 import type { UpdateAdminEmailConfigRequestDto } from './updateAdminEmailConfigRequestDto';
-import type { WebhookConfigDto } from './webhookConfigDto';
+import type { UpdateFaqAiSettingsDto } from './updateFaqAiSettingsDto';
+import type { UpdateWebhookConfigDto } from './updateWebhookConfigDto';
 
 export interface UpdateSystemSettingsRequestDto {
-  webhook?: WebhookConfigDto;
+  webhook?: UpdateWebhookConfigDto;
   notification?: NotificationConfigDto;
   oauth?: OAuthConfigDto;
   adminEmail?: UpdateAdminEmailConfigRequestDto;
+  faqAi?: UpdateFaqAiSettingsDto;
 }

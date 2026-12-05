@@ -4,9 +4,10 @@ import { useI18n } from '@pkg/web-core/context';
 import { Card, CardContent, CardHeader, CardTitle, FormLayout, FormSubmit, ScreenLayout, Separator, useAppForm } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tanstack/react-router';
+import { useState } from 'react';
 
-import { getAuthControllerMeV1QueryKey, useAuthControllerLoginV1, useOAuthControllerProvidersV1 } from '~/.generated/api/endpoints/auth/auth';
-import { AuthControllerLoginV1Body } from '~/.generated/api/zod/auth/auth';
+import { getAuthControllerMeV1QueryKey, useAuthControllerLoginV1, useAuthControllerRequestEmailVerificationV1, useOAuthControllerProvidersV1 } from '~/.generated/api/endpoints/auth/auth';
+import { AuthControllerLoginV1Body, AuthControllerRequestEmailVerificationV1Body } from '~/.generated/api/zod/auth/auth';
 
 export const Route = createFileRoute('/_public/_global/login/')({
   validateSearch: z.object({ callback: z.string().optional(), error: z.string().optional() }),
@@ -17,15 +18,18 @@ export const Route = createFileRoute('/_public/_global/login/')({
 });
 
 function LoginPage() {
-  const { t } = useI18n();
+  const { i18n, t } = useI18n();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { callback } = Route.useSearch();
+  const { callback, error } = Route.useSearch();
   const destination = resolveDestination(callback);
+  const oauthErrorMessage = error && i18n.exists(`error.${error}`) ? t(`error.${error}`) : null;
   const policy = SERVICE_AUTH_POLICY_CONFIG;
   const oauthProvidersQuery = useOAuthControllerProvidersV1({ query: { enabled: policy.oauthAvailable } });
   const loginMutation = useAuthControllerLoginV1();
+  const emailVerificationMutation = useAuthControllerRequestEmailVerificationV1();
+  const [emailVerificationMessage, setEmailVerificationMessage] = useState('');
   const oauthProviders = oauthProvidersQuery.data?.items ?? [];
   const hasCredentialLogin = policy.credentialAvailable;
   const hasOAuthLogin = policy.oauthAvailable && oauthProviders.length > 0;
@@ -71,6 +75,22 @@ function LoginPage() {
     },
   });
 
+  const emailVerificationForm = useAppForm({
+    defaultValues: { email: '' },
+    validators: { onSubmit: AuthControllerRequestEmailVerificationV1Body },
+    onSubmit: async ({ value }) => {
+      setEmailVerificationMessage('');
+      try {
+        await emailVerificationMutation.mutateAsync({ data: { email: value.email.trim().toLowerCase() } });
+        setEmailVerificationMessage(t('app.auth.login.verificationResendSent'));
+      }
+      catch (error) {
+        if (error instanceof ApplicationError) setEmailVerificationMessage(error.translate(i18n));
+        else throw error;
+      }
+    },
+  });
+
   return (
     <ScreenLayout.Root>
       <ScreenLayout.Content size="md" className="h-auto">
@@ -81,11 +101,51 @@ function LoginPage() {
           <CardHeader className="space-y-1">
             <CardTitle className="text-2xl font-bold tracking-tight">{t('app.auth.login.title')}</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col overflow-hidden p-6">
+          <CardContent className="flex flex-col gap-4 overflow-hidden p-6">
+            {oauthErrorMessage && (
+              <p role="alert" className="text-sm text-destructive">
+                {oauthErrorMessage}
+              </p>
+            )}
+            {error === 'EMAIL_VERIFICATION_REQUIRED' && (
+              <emailVerificationForm.AppForm>
+                <FormLayout
+                  id="service-email-verification-resend-form"
+                  onSubmit={() => emailVerificationForm.handleSubmit()}
+                  className="gap-3"
+                >
+                  <p className="text-sm text-muted-foreground">{t('app.auth.login.verificationResendHint')}</p>
+                  <emailVerificationForm.AppField name="email">
+                    {(field) => (
+                      <field.Input
+                        type="email"
+                        label={t('app.auth.login.email')}
+                        placeholder="user@example.com"
+                        autoComplete="email"
+                        required
+                      />
+                    )}
+                  </emailVerificationForm.AppField>
+                  {emailVerificationMessage && (
+                    <p
+                      role="status"
+                      className="text-sm"
+                    >
+                      {emailVerificationMessage}
+                    </p>
+                  )}
+                  <FormSubmit variant="outline" disabled={emailVerificationMutation.isPending}>
+                    {emailVerificationMutation.isPending
+                      ? t('app.auth.login.verificationResendPending')
+                      : t('app.auth.login.verificationResend')}
+                  </FormSubmit>
+                </FormLayout>
+              </emailVerificationForm.AppForm>
+            )}
             <form.AppForm>
               <FormLayout
                 id="service-login-form"
-                onSubmit={() => void form.handleSubmit()}
+                onSubmit={() => form.handleSubmit()}
                 className="grid-cols-1 gap-4 flex-1 scroll-y"
               >
                 {hasCredentialLogin && (

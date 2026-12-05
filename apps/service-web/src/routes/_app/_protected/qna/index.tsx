@@ -1,4 +1,4 @@
-import { Button, confirm, DataGrid, DataGridToolbar, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, openModal, PageSection, SectionCard, Skeleton, useDataGrid } from '@pkg/web-core/ui';
+import { Button, confirm, DataGrid, DataGridToolbar, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, openModal, PageSection, runAsyncAction, SectionCard, Skeleton, useDataGrid } from '@pkg/web-core/ui';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { type ColumnFiltersState, createColumnHelper, type SortingState } from '@tanstack/react-table';
@@ -159,7 +159,7 @@ function QnaTools({ item, onDelete }: { item: QnaItem, onDelete: (item: QnaItem)
             보기
           </DropdownMenuItem>
           {item.status === 'open' && (
-            <DropdownMenuItem variant="destructive" onClick={() => void onDelete(item)}>
+            <DropdownMenuItem variant="destructive" onClick={() => runAsyncAction(() => onDelete(item))}>
               <Trash2 className="size-4" />
               삭제
             </DropdownMenuItem>

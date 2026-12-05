@@ -116,7 +116,7 @@ function TwoFactorOnboardingPage() {
             </InputGroup>
             <FormLayout
               id="admin-two-factor-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-4"
             >
               <form.AppField name="code">{(field) => <field.OtpInput label={`인증 코드 (${digits}자리)`} maxLength={digits} required />}</form.AppField>

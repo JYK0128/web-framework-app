@@ -159,7 +159,7 @@
 | 웹 다국어 | 요청별 SSR 언어 컨텍스트, 언어 선택, 쿠키 저장, `html lang` 반영 | 요청별 SSR 언어 컨텍스트, 언어 선택, 쿠키 저장, `html lang` 반영 및 공개 화면 적용 |
 | API 다국어 | 요청 언어 감지와 한·영 응답 리소스 | 요청 언어 감지와 한·영 응답 리소스 |
 | HTTP 요청 로그 | LogEntry 엔티티와 요청 로깅 | LogEntry 엔티티와 요청 로깅 |
-| 머신 인증 | JWT·API key 방식 지원. 앱 등록 방식은 JWT | JWT·API key 방식 지원. 앱 등록 방식은 JWT |
+| 머신 인증 | 단기 JWT 인증 사용 | 단기 JWT 인증 사용 |
 | 서버 간 HTTP | fetch·upload·download 클라이언트 사용 | fetch·upload·download 클라이언트 사용 |
 | 머신 토큰 | shared payload 스키마와 TTL 사용 | shared payload 스키마와 TTL 사용 |
 | 파일 저장·정적 제공 | StorageModule 및 정적 제공 등록 | StorageModule 및 정적 제공 등록 |

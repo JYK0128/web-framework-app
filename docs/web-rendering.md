@@ -6,11 +6,13 @@
 
 Nitro는 `.output/public`의 JS·CSS 등 정적 파일과 Start SSR을 제공한다. `/profile`도 다른 페이지와 동일하게 인증 검사와 본문 렌더링에 기본 SSR을 사용한다.
 
-`src/routes/api/$.ts`는 `API_BASE_URL`로 요청을 프록시한다. 메서드, 본문, 인증 헤더와 쿠키를 전달하며 응답 스트림과 Set-Cookie를 유지한다. 상태 변경 API에는 `src/start.ts`의 Start 기본 CSRF 미들웨어로 동일 출처 검사를 적용한다. 상태 확인은 `/api/v1/health/ready` 프록시를 사용한다.
+`src/routes/api/$.ts`는 `API_BASE_URL`로 요청을 프록시한다. 세션 쿠키를 복호화해 API 요청에만 access token을 넣고, 브라우저의 Authorization 헤더와 쿠키는 신뢰하지 않는다. 응답 스트림은 유지하고 API의 인증 토큰은 브라우저에 돌려주지 않는다. 상태 변경 요청에는 공개 origin을 확인하는 CSRF 검사를 적용한다. 상태 확인은 `/api/v1/health/ready` 프록시를 사용한다.
 
-SSR 인증은 요청별 refresh 쿠키로 사용자와 온보딩 상태를 조회하고 갱신 쿠키를 응답에 포함한다. accessToken은 서버 함수 내부에서만 사용하며 브라우저 토큰은 Axios와 Jotai로 관리한다.
+SSR 인증은 요청별 HttpOnly 세션 쿠키에서 access/refresh token을 읽어 사용자와 온보딩 상태를 조회하고, 갱신된 세션 쿠키를 응답에 포함한다. 토큰은 브라우저 JavaScript의 Axios/Jotai 상태에 저장하지 않는다. BFF는 인증된 SSE 연결을 최대 60초로 닫아 재연결할 때마다 API가 현재 권한을 다시 확인하게 한다. 지원 채팅은 인증된 HTTP 요청으로 60초짜리 Socket.IO 연결 티켓을 발급한 뒤 HTTP polling으로 연결한다. BFF는 WebSocket Upgrade를 전달하지 않으므로 해당 연결에서 polling transport를 사용하며, 티켓이 만료되면 소켓을 끊고 다시 인증한다.
 
 SSR은 서버 엔트리에서 요청별 nonce를 생성해 Start context와 Router에 전달한다. 개발 CSP는 React Refresh 스크립트를 위해 unsafe-inline을 허용한다. next-themes에는 Router nonce를 전달한다.
+
+Refresh token 동시 회전 병합은 `SessionProxy` 프로세스 안에서 수행한다. 현재 운영 Compose/CD는 앱별 웹 인스턴스 하나를 기동하므로, 웹 앱을 여러 인스턴스로 늘리기 전에는 분산 refresh 조정이 필요하다.
 
 개발 Docker는 기존 3000/13000 포트에서 `pnpm dev`를 실행한다. Compose watch가 소스를 동기화하고 Vite가 HMR을 처리한다. 운영 Docker는 웹 앱의 `.output`을 배포하며 API 앱의 `dist/main.js` 실행은 유지한다. 필요한 환경변수는 PORT와 API_BASE_URL이다.
 

@@ -7,8 +7,14 @@
  */
 
 export interface OAuthCallbackResponse {
-  accessToken: string;
-  refreshToken: string;
+  /** OAuth 로그인 후 2단계 인증이 필요한지 여부 */
+  requiresTwoFactor: boolean;
+  /** 2단계 인증을 완료할 때 사용할 일회성 챌린지 */
+  twoFactorChallengeToken?: string;
+  /** 2단계 인증 챌린지 만료 시간(초) */
+  challengeTtlSeconds?: number;
+  accessToken?: string;
+  refreshToken?: string;
   /** 로그인 후 이동할 같은 출처의 경로 */
   returnTo: string;
 }

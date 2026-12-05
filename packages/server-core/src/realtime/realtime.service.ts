@@ -38,11 +38,11 @@ export class RealtimeService {
     return this.sseAdapter.bridge(topic, source);
   }
 
-  publishSSE<TData extends string | object>(topic: string, event: SSEEvent<TData>): number {
+  publishSSE<TData extends string | object>(topic: string, event: SSEEvent<TData>): Promise<number> {
     return this.sseAdapter.publish(topic, event);
   }
 
-  broadcastSSE<TData extends string | object>(event: SSEEvent<TData>): number {
+  broadcastSSE<TData extends string | object>(event: SSEEvent<TData>): Promise<number> {
     return this.sseAdapter.broadcast(event);
   }
 }

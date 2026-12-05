@@ -113,7 +113,7 @@ admin은 중앙 아이콘/제목, 스크롤 본문, 하단 제출·회원가입 
 - Q&A/상담의 페이지와 cursor 방식, 관리자 PII 조회/담당자 기능, 서비스 신규 문의/상담 액션은 API/역할 차이다. 정렬 연결 누락(F07)은 별도다.
 - 테스트 파일의 계정/포트/경로/관리자 mutation 및 고객 workflow 차이는 목적에 따른 차이다. credential OFF에서는 기존 credential UI 로그인 기반 service E2E를 그대로 실행할 수 없다.
 - vite의 admin 필수 PORT 대 service 3000 fallback은 환경 동작 차이로 기록하되 현재 기동 장애는 확인되지 않았다.
-- docs/front-auth-implementation-comparison.md에는 현재 없는 core/isomorphic/auth.ts 및 core/server/auth.ts 경로와 이전 인증 흐름이 남아 있다. 현재 __root.tsx의 실제 흐름을 기준으로 문서를 갱신해야 한다.
+- 이 감사 기록의 당시 지적과 달리 `docs/front-auth-implementation-comparison.md`는 현재 BFF·Passport JWT·Redis refresh-token 흐름을 반영하도록 갱신됐다. 현재 구조는 해당 문서를 기준으로 한다.
 
 ## 검증 제한과 수정 순서
 

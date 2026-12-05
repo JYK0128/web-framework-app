@@ -43,7 +43,7 @@ export function ServiceTermGroupEditorModal({ group, open, onOpenChange, close }
           <Modal.Body className="scroll-y">
             <FormLayout
               id="service-term-group-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-5 py-2 pr-1"
             >
               <div className="

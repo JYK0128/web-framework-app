@@ -42,7 +42,7 @@ workflow 제거만으로 서버의 기존 `service-factory-app` 컨테이너가 
 | 운영 Compose | 템플릿의 `template/deployment/docker-compose.prd.yml`은 infra 파일 네 개를 include하고 단일 앱, `cloudflared`를 정의한다. 앱용 `apps/deployment/docker-compose.prd.yml`은 네 서비스와 healthcheck를 정의하고 기존 runtime network 및 각 API upload volume을 외부 리소스로 요구한다. | API/Web별 네트워크 주소 및 기존 별칭 소비처를 확인한 후 라우팅을 옮긴다. 앱 Compose에는 아직 host route/tunnel 설정이 없으며 앱 하나의 재생성 범위를 보존해야 한다. |
 | 개발 Compose | `apps/deployment/docker-compose.dev.yml`은 네 앱을 각각 Node 프로세스로 실행한다. 포트는 admin-api 14000, admin-web 13000, service-api 4000, service-web 3000이다. Compose와 Dockerfile, 개발 env 파일은 `apps/deployment`가 소유한다. | 이 포트는 개발 설정이다. 운영 포트, 주소, 외부 호스트명으로 간주하지 않는다. 앱 시작 명령은 각 package의 `start`를 기준으로 확인한다. |
 | 빌드 | `template/deployment/Dockerfile.prd`는 `template`과 모든 package를 복사하고 전체 `pnpm build`를 실행한 뒤 workspace 전체를 실행 이미지에 복사한다. 앱용 `apps/deployment/Dockerfile.prd`는 대상 앱 workspace를 prune하고 production 배포물 및 BuildKit secret으로 전달된 encrypted env 파일을 이미지에 복사하도록 구성됐다. 네 앱의 x86 Docker 이미지 빌드와 로컬 production 빌드를 검증했다. Web 이미지도 컨테이너 기동과 readiness/페이지 응답을 확인했다. | 앱 빌드 산출물과 production dependency만 포함되는지 CI에서 검증하고, 빌드 시 비밀값 요구가 없도록 유지한다. `VITE_*` 브라우저 공개값은 secret과 구분해 빌드 인자로 관리한다. |
-| 데이터/환경 | 템플릿 운영 설정 `template/deployment/env/.env.prd`는 기존 단일 앱 변수 집합을 포함한다. 앱 배포는 서비스별 encrypted `.env.prd`를 GitHub Actions의 BuildKit secret file로 전달해 각 앱 이미지에 포함하고, 컨테이너 시작 시 runtime secret으로 전달한 키로 복호화한다. 앱별 암호화 운영 파일과 GitHub 복호화 키는 준비했다. 2026-10-02 운영에 새 DB 두 개와 관리자/서비스 서브도메인 라우팅을 적용했다. 사용자 요청으로 기존 template DB와 uploads volume은 이전하지 않고 삭제했다. 앱 API별 uploads volume을 새로 생성했다. | 앱 실행 서버에는 서비스별 env 파일을 따로 둘 필요가 없다. 이미지에 복호화 키를 넣지 않는다. 기존 업로드 파일은 DB의 파일 URL/소유 API를 대조해 분류하고, 운영 DB/URL/터널/변수 소비처를 확인한 뒤 이전한다. |
+| 데이터/환경 | 템플릿 운영 설정 `template/deployment/env/.env.prd`는 기존 단일 앱 변수 집합을 포함한다. 앱 배포는 서비스별 encrypted `.env.prd`를 GitHub Actions의 BuildKit secret file로 전달해 각 앱 이미지에 포함하고, 컨테이너 시작 시 runtime secret으로 전달한 키로 복호화한다. 앱별 암호화 운영 파일과 GitHub 복호화 키는 준비했다. 2026-10-02 운영에 새 DB 두 개와 관리자/서비스 서브도메인 라우팅을 적용했다. 사용자 요청으로 기존 template DB와 uploads volume은 이전하지 않고 삭제했다. 앱 API별 uploads volume을 새로 생성했다. | 앱 실행 서버에는 서비스별 env 파일을 따로 둘 필요가 없다. 이미지에 복호화 키를 넣지 않는다. 기존 업로드 파일은 DB의 파일 URL/소유 API를 대조해 분류하고, 운영 DB/URL/터널/변수 소비처를 확인한 뒤 이전한다. Web ingress의 실제 IP를 `TRUSTED_PROXY_IPS`에 지정해야 BFF가 전달한 클라이언트 주소를 신뢰하고, 그 외 peer의 X-Forwarded-For는 무시한다. |
 
 ## 목표 설계와 배포 규칙
 
@@ -131,8 +131,8 @@ Compose는 네 앱을 하나의 프로젝트로 관리한다. CI는 이미지 re
 
 ### 4단계 — DB migration과 운영 runbook
 
-1. `admin-api`와 `service-api`의 migration 명령, DB 권한, 백업/복구 절차를 분리 기록한다. 현재 package scripts는 각각 `db:migrate: mikro-orm migration:up`을 선언하므로 각 앱에서 올바른 config/DB로 실행되는지 검증한다.
-2. 배포 시 migration이 필요한 경우 명시적 one-shot job/SSH 단계에서 선택 API에 대해서만 실행한다. 매 앱 시작 시 모든 migration을 암묵 실행하지 않는다.
+1. `admin-api`와 `service-api`의 migration 명령, DB 권한, 백업/복구 절차를 분리 기록한다. 운영 CD는 각 API의 새 immutable image에서 해당 API의 encrypted env와 MikroORM config를 사용해 `migration:up`을 one-shot으로 실행한다. API별 DB는 Compose의 서비스 설정으로 분리된다.
+2. 배포는 네 앱을 중지하고 새 이미지를 pull한 뒤, `admin-api`, `service-api` 순서로 migration을 실행하고 앱을 기동한다. migration 실패는 배포 실패로 처리하며 readiness 단계로 넘어가지 않는다. 매 앱 시작 시 암묵 실행하지 않는다.
 3. expand/contract 방식을 적용한다. API 변경 전후 구버전/신버전이 공존해도 동작해야 한다. 호환 불가 migration은 API 배포와 함께 강제 순서 및 서비스 영향 시간을 명시한다.
 4. runbook에 preflight, 현재 SHA 확인, 이미지 pull, migration/backup gate, 네 서비스 갱신, readiness 검증, 전체 릴리스 rollback, 로그 확인, 운영 Compose 복구 절차를 기록한다.
 5. GHCR에 직전 배포 SHA 이미지를 유지하고, 서버 이미지 정리 정책이 현재/직전 release tag를 지우지 않는지 검증한다.
@@ -155,7 +155,7 @@ Compose는 네 앱을 하나의 프로젝트로 관리한다. CI는 이미지 re
 - 이미지/런타임: 네 앱 모두 같은 commit의 독립 이미지이며 앱 ID와 full SHA를 이미지 및 배포 기록에서 확인할 수 있다.
 - 릴리스: 네 앱 이미지가 같은 commit SHA를 사용하고 하나의 Compose workflow로 함께 갱신된다.
 - 인프라 경계: apps 배포는 외부 Postgres, Redis 및 업로드 volume을 생성·삭제하지 않는다. Loki/Vector는 로그 수집 구성으로 앱 Compose에서 실행한다.
-- FAQ 임베딩: Service DB migration은 `vector` extension을 사용한다. 운영 PostgreSQL은 앱 배포 전에 PostgreSQL 17 호환 pgvector 이미지로 별도 전환해야 하며, 앱 CD가 외부 DB 이미지를 바꾸지 않는다. FAQ AI는 Service API의 LangChain 어댑터를 사용한다. 제공자, 모델 ID, API 키는 관리자 화면의 시스템 설정 > FAQ 챗봇에서 관리한다. API 키는 Service API DB에 저장할 때 암호화되고 조회 응답에는 키 대신 등록 여부만 포함한다. 키가 없으면 앱은 기동하지만 챗 API는 503을 반환하고 문자열 FAQ 검색으로 동작한다. 임베딩 제공자나 모델을 바꾸면 FAQ 임베딩을 다시 생성한다.
+- FAQ 임베딩: Service DB migration은 `vector` extension을 사용한다. 운영 PostgreSQL은 앱 배포 전에 PostgreSQL 17 호환 pgvector 이미지로 별도 전환해야 하며, 앱 CD가 외부 DB 이미지를 바꾸지 않는다. 챗봇은 Service API의 LangChain 어댑터를 사용한다. 제공자, 모델 ID, API 키는 관리자 화면의 시스템 설정 > 챗봇에서 관리한다. API 키는 Service API DB에 저장할 때 암호화되고 조회 응답에는 키 대신 등록 여부만 포함한다. 키가 없으면 앱은 기동하지만 챗 API는 503을 반환하고 문자열 FAQ 검색으로 동작한다. 임베딩 제공자나 모델을 바꾸면 FAQ 임베딩을 다시 생성한다.
 - 배포 안전성: 이미지 pull/preflight/migration/readiness 실패는 성공 처리되지 않으며, 이전 SHA 네 이미지 조합으로 복구할 수 있다.
 - 보존: 기존 DB와 upload data가 유지되고, 배포 과정에 volume 삭제 명령이 없다.
 - 보안: private key/secret은 image와 log에 나타나지 않고, runtime에 앱별로 필요한 값만 제공된다.

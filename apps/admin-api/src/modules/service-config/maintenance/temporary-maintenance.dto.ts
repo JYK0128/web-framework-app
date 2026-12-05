@@ -1,6 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BaseDto } from '@pkg/server-core/http/dto/base';
-import { IsBoolean, IsDateString, IsOptional, IsString, Validate, type ValidationArguments } from 'class-validator';
+import { IsBoolean, IsDateString, IsOptional, IsString, Validate, type ValidationArguments, ValidatorConstraint, type ValidatorConstraintInterface } from 'class-validator';
+
+@ValidatorConstraint({ name: 'temporaryMaintenanceEndAfterStart', async: false })
+class TemporaryMaintenanceEndAfterStart implements ValidatorConstraintInterface {
+  validate(endAt: string | null, args: ValidationArguments): boolean {
+    const startAt = (args.object as TemporaryMaintenanceDto).startAt;
+    return !startAt || !endAt || Date.parse(endAt) > Date.parse(startAt);
+  }
+
+  defaultMessage(): string {
+    return 'validation.temporaryMaintenanceEndAfterStart';
+  }
+}
 
 export class TemporaryMaintenanceDto extends BaseDto {
   @ApiProperty({ example: false, description: '임시 점검 활성화 여부' })
@@ -31,9 +43,6 @@ export class TemporaryMaintenanceDto extends BaseDto {
   })
   @IsOptional()
   @IsDateString()
-  @Validate((endAt: string | null, args: ValidationArguments) => {
-    const startAt = (args.object as TemporaryMaintenanceDto).startAt;
-    return !startAt || !endAt || Date.parse(endAt) > Date.parse(startAt);
-  }, { message: '종료 일시는 시작 일시 이후여야 합니다.' })
+  @Validate(TemporaryMaintenanceEndAfterStart)
   endAt!: string | null;
 }

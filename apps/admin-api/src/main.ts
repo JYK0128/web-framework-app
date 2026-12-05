@@ -46,13 +46,13 @@ async function bootstrap(): Promise<void> {
   const logger = app.get(LoggerService);
   app.useLogger(logger);
   app.enableShutdownHooks();
-  app.useWebSocketAdapter(app.get(SocketIoAdapter));
+  const socketIoAdapter = await app.get(SocketIoAdapter).initialize();
+  app.useWebSocketAdapter(socketIoAdapter);
 
   app.useBodyParser('json', { limit: SECURITY_CONFIG.request.bodyMaxSizeBytes });
   app.useBodyParser('raw', { type: ['application/octet-stream', 'image/*'], limit: SECURITY_CONFIG.request.bodyMaxSizeBytes });
   app.useBodyParser('urlencoded', { extended: true, limit: SECURITY_CONFIG.request.bodyMaxSizeBytes });
 
-  app.set('trust proxy', SECURITY_CONFIG.request.trustProxy);
   app.set('query parser', 'extended');
   app.setGlobalPrefix('api');
   app.enableVersioning({
@@ -84,12 +84,12 @@ async function bootstrap(): Promise<void> {
     logger.log('Database seed completed', 'Bootstrap');
   }
   catch (err) {
-    logger.error(`Database migration or seed failed: ${err instanceof Error ? err.message : String(err)}`, 'Bootstrap');
+    logger.error(`Database migration or seed failed. Error type: ${err instanceof Error ? err.name : 'UnknownError'}`, 'Bootstrap');
     try {
       await app.close();
     }
     catch (cleanupError) {
-      logger.error(`Application shutdown after bootstrap failure failed: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`, 'Bootstrap');
+      logger.error(`Application shutdown after bootstrap failure failed. Error type: ${cleanupError instanceof Error ? cleanupError.name : 'UnknownError'}`, 'Bootstrap');
     }
     throw err;
   }

@@ -7,6 +7,8 @@
  */
 
 export interface OAuthCallbackRequest {
+  /** @maxLength 4096 */
   code: string;
+  /** @maxLength 128 */
   state: string;
 }

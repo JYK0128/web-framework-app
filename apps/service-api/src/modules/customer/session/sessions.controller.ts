@@ -1,6 +1,6 @@
-import { Controller, Delete, Get, HttpStatus, Param } from '@nestjs/common';
+import { Controller, Delete, Get, HttpStatus, Inject, Param } from '@nestjs/common';
 import { ApiExcludeController, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { TokenStore } from '@pkg/server-core/auth';
+import { type IUserAuthService, USER_AUTH_SERVICE } from '@pkg/server-core/auth';
 import { MachineAuth, SwaggerApiResponse } from '@pkg/server-core/http/decorators';
 import { ApplicationError } from '@pkg/shared/common';
 
@@ -16,14 +16,14 @@ import { RevokeCustomerSessionsResponseDto } from '~/modules/customer/session/re
 @MachineAuth()
 @Controller('internal/customers')
 export class InternalCustomerSessionsController {
-  constructor(private readonly tokenStore: TokenStore) {}
+  constructor(@Inject(USER_AUTH_SERVICE) private readonly userAuthService: IUserAuthService) {}
 
   @ApiOperation({ operationId: 'InternalCustomersController_listCustomerSessions_v1', summary: 'Machine: 고객 로그인 세션 조회' })
   @SwaggerApiResponse(GetCustomerSessionsResponseDto)
   @Get(':id/sessions')
   async listCustomerSessions(@Param('id') id: string): Promise<GetCustomerSessionsResponseDto> {
     const request = GetCustomerSessionsRequestDto.parse({ customerId: id }).validate();
-    const records = await this.tokenStore.listUserTokens(request.customerId);
+    const records = await this.userAuthService.listUserTokens(request.customerId);
     return GetCustomerSessionsResponseDto.parse({ items: records.map((record) => ({ familyId: record.familyId, rememberMe: record.rememberMe, expiresAt: new Date(record.expiresAt) })) });
   }
 
@@ -32,11 +32,11 @@ export class InternalCustomerSessionsController {
   @Delete(':id/sessions/:familyId')
   async revokeCustomerSession(@Param('id') id: string, @Param('familyId') familyId: string): Promise<RevokeCustomerSessionResponseDto> {
     const request = RevokeCustomerSessionRequestDto.parse({ customerId: id, familyId }).validate();
-    const sessions = await this.tokenStore.listUserTokens(request.customerId);
+    const sessions = await this.userAuthService.listUserTokens(request.customerId);
     if (!sessions.some((session) => session.familyId === request.familyId)) {
       throw new ApplicationError({ code: 'CUSTOMER_SESSION_NOT_FOUND', status: HttpStatus.NOT_FOUND });
     }
-    await this.tokenStore.revokeTokenFamily(request.familyId);
+    await this.userAuthService.revokeTokenFamily(request.familyId);
     return RevokeCustomerSessionResponseDto.ok();
   }
 
@@ -45,7 +45,7 @@ export class InternalCustomerSessionsController {
   @Delete(':id/sessions')
   async revokeCustomerSessions(@Param('id') id: string): Promise<RevokeCustomerSessionsResponseDto> {
     const request = RevokeCustomerSessionsRequestDto.parse({ customerId: id }).validate();
-    await this.tokenStore.revokeUserTokens(request.customerId);
+    await this.userAuthService.revokeUserTokens(request.customerId);
     return RevokeCustomerSessionsResponseDto.ok();
   }
 }

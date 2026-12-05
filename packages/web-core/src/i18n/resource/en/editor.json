@@ -1,5 +1,6 @@
 {
   "editor": {
-    "loading": "Loading editor..."
+    "loading": "Loading editor...",
+    "loadFailed": "The editor could not be loaded. Refresh the page and try again."
   }
 }

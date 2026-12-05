@@ -27,7 +27,7 @@ function SideMainLayoutMain({ children }: { children: ReactNode }) {
 function SideMainLayoutComponent({ children }: { children: ReactNode }) {
   return (
     <div className="
-      flex size-full flex-col gap-6 p-2
+      flex size-full flex-col gap-6
       lg:flex-row
     "
     >

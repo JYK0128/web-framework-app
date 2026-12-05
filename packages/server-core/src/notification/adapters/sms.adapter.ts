@@ -2,8 +2,8 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ApplicationError, TimeUtil } from '@pkg/shared/common';
-import axios from 'axios';
 
+import { createExternalHttpClient } from '#http/external-http-client';
 import type { SmsConfigDto } from '#notification/dto/sms-config.dto';
 import { NOTIFICATION_MODULE_OPTIONS, type NotificationModuleOptions, type SmsMessage } from '#notification/notification.interface';
 import { type NotificationProvider, parseNotificationResult } from '#notification/provider-response';
@@ -22,7 +22,7 @@ export class SmsAdapter {
     }
   }
 
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createExternalHttpClient();
 
   async send(message: SmsMessage, providerConfig?: SmsConfigDto): Promise<string | undefined> {
     if (!providerConfig?.enabled) throw new ApplicationError({ code: 'NOTIFICATION_SEND_FAILED', message: `SMS: 발송이 비활성화되어 있습니다.`, status: HttpStatus.BAD_GATEWAY });

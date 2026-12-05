@@ -36,25 +36,23 @@ export function OAuthProviderDetail({
   const callbackUrl = originUrl ? `${originUrl}/api/v1/auth/oauth/${providerKey}/callback` : '';
 
   const copyCallbackUrl = () => {
-    navigator.clipboard
-      .writeText(callbackUrl)
+    void navigator.clipboard.writeText(callbackUrl)
       .then(() => {
         setCopiedCallback(true);
         toast.success('복사됨');
         setTimeout(() => setCopiedCallback(false), 2000);
       })
-      .catch(() => {});
+      .catch(() => toast.error('Callback URL을 복사하지 못했습니다.'));
   };
 
   const copyOriginUrl = () => {
-    navigator.clipboard
-      .writeText(originUrl)
+    void navigator.clipboard.writeText(originUrl)
       .then(() => {
         setCopiedOrigin(true);
         toast.success('복사됨');
         setTimeout(() => setCopiedOrigin(false), 2000);
       })
-      .catch(() => {});
+      .catch(() => toast.error('사이트 주소를 복사하지 못했습니다.'));
   };
 
   const getProviderChecklist = (id: string) => {

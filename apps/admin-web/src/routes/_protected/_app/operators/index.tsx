@@ -1,4 +1,4 @@
-import { alert, DataGrid, DataGridToolbar, DataTablePagination, openModal, PageSection, SectionCard, useDataGrid } from '@pkg/web-core/ui';
+import { alert, DataGrid, DataGridToolbar, DataTablePagination, openModal, PageSection, runAsyncAction, SectionCard, useDataGrid } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import type { ColumnDef, ColumnFiltersState } from '@tanstack/react-table';
@@ -180,7 +180,7 @@ function OperatorManagementPage() {
         <SectionCard textSize="sm" title="운영자 목록" description="운영자 이름 또는 이메일로 검색할 수 있습니다.">
           <SectionCard.Actions>
             {canCreateOperators && (
-              <Button type="button" variant="outline" onClick={() => void handleCreateOperator()}>
+              <Button type="button" variant="outline" onClick={() => runAsyncAction(handleCreateOperator)}>
                 <UserPlus className="size-4" />
                 운영자 추가
               </Button>

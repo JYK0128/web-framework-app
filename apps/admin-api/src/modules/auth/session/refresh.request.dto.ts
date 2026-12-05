@@ -7,7 +7,7 @@ export class RefreshRequestDto extends BaseDto {
   @ApiPropertyOptional({
     type: 'string',
     example: 'rt_123456789',
-    description: '모바일/외부 클라이언트용 Refresh Token (웹 브라우저는 HttpOnly 쿠키 사용 시 생략 가능)',
+    description: '웹 브라우저 요청은 BFF가 암호화 세션에서 토큰을 읽어 body로 전달합니다. 모바일/외부 클라이언트는 직접 전달해야 합니다.',
   })
   @IsOptional()
   @IsString()

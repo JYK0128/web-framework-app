@@ -9,6 +9,7 @@ export const EVENT_BROKER = {
   IN_MEMORY: Symbol('EVENT_BROKER.IN_MEMORY'),
   REDIS_PUBSUB: Symbol('EVENT_BROKER.REDIS_PUBSUB'),
   REDIS_STREAMS: Symbol('EVENT_BROKER.REDIS_STREAMS'),
+  REDIS_SHARED_STREAMS: Symbol('EVENT_BROKER.REDIS_SHARED_STREAMS'),
   RABBITMQ: Symbol('EVENT_BROKER.RABBITMQ'),
   KAFKA: Symbol('EVENT_BROKER.KAFKA'),
 } as const;
@@ -31,6 +32,7 @@ export interface EventBrokerModuleOptions {
   defaultAdapter?: 'in-memory' | 'redis-pubsub' | 'redis-streams' | 'rabbitmq' | 'kafka'
   redisPubSub?: RedisPubSubAdapterOptions
   redisStreams?: RedisStreamsAdapterOptions
+  redisSharedStreams?: RedisStreamsAdapterOptions
   kafka?: KafkaAdapterOptions
   rabbitmq?: RabbitMQAdapterOptions
 }

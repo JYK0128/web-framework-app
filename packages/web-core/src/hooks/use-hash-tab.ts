@@ -1,6 +1,8 @@
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useCallback } from 'react';
 
+import { runAsyncAction } from '#ui/application/feedback';
+
 export function useHashTab<T extends string>(
   validTabs: readonly T[],
   defaultTab: T,
@@ -11,7 +13,7 @@ export function useHashTab<T extends string>(
   const activeTab = validTabs.find((tab) => tab.toLowerCase() === normalizedHash) ?? defaultTab;
 
   const setActiveTab = useCallback((tab: T) => {
-    void navigate({ hash: tab, replace: true });
+    runAsyncAction(() => navigate({ hash: tab, replace: true }));
   }, [navigate]);
 
   return [activeTab, setActiveTab];

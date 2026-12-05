@@ -2,10 +2,12 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ApplicationError } from '@pkg/shared/common';
 import axios from 'axios';
 
-import { MACHINE_AUTH_ISSUER, MACHINE_CONNECTION, type MachineAuthIssuer, type MachineConnection } from '#auth/machine/machine-auth.interface';
+import { MACHINE_AUTH_ISSUER, MACHINE_CONNECTION, type MachineAuthIssuer, type MachineConnection } from '#core/auth/machine/machine-auth.interface';
 import { RequestContext } from '#http/contexts/request.context';
+import { createExternalHttpClient } from '#http/external-http-client';
 
 const INTERNAL_CLIENT_TIMEOUT_MS = 10_000;
+const INTERNAL_CLIENT_MAX_BODY_BYTES = 10 * 1024 * 1024;
 
 interface InternalApiResponse<T> {
   data: T
@@ -13,7 +15,12 @@ interface InternalApiResponse<T> {
 
 @Injectable()
 export class InternalClient {
-  private readonly client = axios.create({ validateStatus: () => true, timeout: INTERNAL_CLIENT_TIMEOUT_MS });
+  private readonly client = createExternalHttpClient({
+    timeout: INTERNAL_CLIENT_TIMEOUT_MS,
+    maxContentLength: INTERNAL_CLIENT_MAX_BODY_BYTES,
+    maxBodyLength: INTERNAL_CLIENT_MAX_BODY_BYTES,
+  });
+
   private readonly logger = new Logger(InternalClient.name);
 
   constructor(
@@ -23,7 +30,7 @@ export class InternalClient {
   ) {}
 
   async fetch<T>(path: string, options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown } = {}): Promise<T> {
-    const credential = await this.authIssuer.issue({ targetService: this.connection.targetService });
+    const credential = await this.issueCredential();
     const url = this.targetUrl(path);
     try {
       const response = await this.client.request<InternalApiResponse<T>>({
@@ -41,7 +48,7 @@ export class InternalClient {
   }
 
   async upload(path: string, body: Buffer, contentType: string): Promise<void> {
-    const credential = await this.authIssuer.issue({ targetService: this.connection.targetService });
+    const credential = await this.issueCredential();
     const url = this.targetUrl(path);
     try {
       const response = await this.client.request({
@@ -58,7 +65,7 @@ export class InternalClient {
   }
 
   async download(path: string): Promise<{ body: Buffer, contentType: string }> {
-    const credential = await this.authIssuer.issue({ targetService: this.connection.targetService });
+    const credential = await this.issueCredential();
     const url = this.targetUrl(path);
     try {
       const response = await this.client.get<ArrayBuffer>(url, {
@@ -75,7 +82,11 @@ export class InternalClient {
   }
 
   private authHeaders(credential: Awaited<ReturnType<MachineAuthIssuer['issue']>>): Record<string, string> {
-    return credential.type === 'bearer' ? { Authorization: `Bearer ${credential.value}` } : { 'x-api-key': credential.value };
+    return { Authorization: `Bearer ${credential.value}` };
+  }
+
+  private issueCredential(): Promise<Awaited<ReturnType<MachineAuthIssuer['issue']>>> {
+    return this.authIssuer.issue({ targetService: this.connection.targetService });
   }
 
   private forwardedHeaders(): Record<string, string> {
@@ -86,13 +97,33 @@ export class InternalClient {
 
   private targetUrl(path: string): string {
     const relativePath = path.startsWith('/') ? path : `/${path}`;
-    return new URL(`/api/v1${relativePath}`, this.connection.baseUrl).toString();
+    const queryIndex = relativePath.indexOf('?');
+    const pathname = queryIndex < 0 ? relativePath : relativePath.slice(0, queryIndex);
+    const pathSegments = pathname.slice(1).split('/');
+    if (!pathname.startsWith('/internal/')
+      || relativePath.includes('#')
+      || pathname.includes('\\')
+      || pathname.includes('%')
+      || pathSegments.some((segment) => !segment || segment === '.' || segment === '..')) {
+      throw new ApplicationError({ code: 'BAD_REQUEST', status: HttpStatus.BAD_REQUEST });
+    }
+
+    const target = new URL(`/api/v1${relativePath}`, this.connection.baseUrl);
+    const baseOrigin = new URL(this.connection.baseUrl).origin;
+    if (target.origin !== baseOrigin || !target.pathname.startsWith('/api/v1/internal/')) {
+      throw new ApplicationError({ code: 'BAD_REQUEST', status: HttpStatus.BAD_REQUEST });
+    }
+    return target.toString();
   }
 
   private throwNetworkError(error: unknown, url: string): never {
     if (error instanceof ApplicationError) throw error;
-    this.logger.error(`[Machine Network Failure] Failed to reach ${this.connection.targetService} at ${url}`, error);
-    throw new ApplicationError({ code: 'INTERNAL_SERVICE_UNAVAILABLE', status: HttpStatus.SERVICE_UNAVAILABLE, details: error instanceof Error ? error.message : String(error) });
+    const requestUrl = new URL(url);
+    let errorType = 'UnknownError';
+    if (axios.isAxiosError(error) && typeof error.code === 'string') errorType = error.code;
+    else if (error instanceof Error) errorType = error.name;
+    this.logger.error(`[Machine Network Failure] Failed to reach ${this.connection.targetService} at ${requestUrl.origin}${requestUrl.pathname} (${errorType})`);
+    throw ApplicationError.from(error, { code: 'INTERNAL_SERVICE_UNAVAILABLE', status: HttpStatus.SERVICE_UNAVAILABLE });
   }
 }
 
@@ -119,8 +150,8 @@ function upstreamError(status: number, value: unknown): ApplicationError {
   const meta = isRecord(response?.meta) ? response.meta : undefined;
   return new ApplicationError({
     code,
-    status: status >= 500 ? HttpStatus.BAD_GATEWAY : status,
-    details: code === 'INTERNAL_SERVICE_CALL_FAILED' ? body : response?.details,
+    status: status >= 500 || (status >= 300 && status < 400) ? HttpStatus.BAD_GATEWAY : status,
+    details: code === 'INTERNAL_SERVICE_CALL_FAILED' ? undefined : response?.details,
     params: isRecord(meta?.params) ? meta.params : undefined,
   });
 }

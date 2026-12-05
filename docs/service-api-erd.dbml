@@ -1,0 +1,416 @@
+Project service_api_erd {
+  database_type: 'PostgreSQL'
+  Note: 'Relational schema from the Service API MikroORM snapshot. EVENT_OUTBOX payload references are polymorphic JSON references, not foreign keys.'
+}
+
+Table account {
+  accountId varchar(255) [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  metadata jsonb
+  password text
+  providerId varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  user varchar(255) [not null]
+
+  indexes {
+    (providerId, accountId) [unique, name: 'account_provider_account_unique']
+  }
+}
+
+Table event {
+  content text [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  endsAt timestamptz [not null]
+  id varchar(255) [pk]
+  imageUrl varchar(500)
+  linkUrl varchar(500)
+  metadata jsonb
+  publishedAt timestamptz
+  startsAt timestamptz [not null]
+  title varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+
+  indexes {
+    (publishedAt) [name: 'event_publishedAt_index']
+  }
+}
+
+Table event_outbox {
+  attempts int [not null]
+  availableAt timestamptz [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  eventName varchar(255) [not null]
+  id varchar(255) [pk]
+  lastErrorType varchar(100)
+  lastFailedAt timestamptz
+  lockToken varchar(255)
+  lockedUntil timestamptz
+  metadata jsonb
+  payload jsonb [not null]
+  publishedAt timestamptz
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+
+  indexes {
+    (publishedAt, availableAt, createdAt) [name: 'event_outbox_pending_index']
+  }
+}
+
+Table faq {
+  answer text [not null]
+  category text [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  isPublished boolean [not null]
+  metadata jsonb
+  question varchar(255) [not null]
+  sortOrder int [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+}
+
+Table faq_embedding {
+  contentHash varchar(32) [not null]
+  embedding vector(1536) [not null]
+  faqId varchar(255) [pk]
+  model text [not null]
+  updatedAt timestamptz [not null]
+}
+
+Table faq_embedding_retry {
+  attempts smallint [not null]
+  contentHash varchar(32) [not null]
+  faqId varchar(255) [pk]
+  model text [not null]
+  retryAt timestamptz [not null]
+  updatedAt timestamptz [not null]
+}
+
+Table log_entry {
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  durationMs int [not null]
+  errorMessage varchar(255)
+  id varchar(255) [pk]
+  ipAddress varchar(255)
+  level text [not null]
+  metadata jsonb
+  method varchar(20) [not null]
+  path varchar(500) [not null]
+  requestId varchar(255)
+  statusCode int [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  userAgent varchar(500)
+
+  indexes {
+    (level) [name: 'log_entry_level_index']
+    (method) [name: 'log_entry_method_index']
+    (path) [name: 'log_entry_path_index']
+    (requestId) [name: 'log_entry_requestId_index']
+    (statusCode) [name: 'log_entry_statusCode_index']
+  }
+}
+
+Table notice {
+  content text [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  importance text [not null]
+  isPinned boolean [not null]
+  metadata jsonb
+  publishedAt timestamptz
+  title varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+
+  indexes {
+    (publishedAt) [name: 'notice_publishedAt_index']
+  }
+}
+
+Table permission {
+  code varchar(120) [not null, unique]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  description varchar(255)
+  id varchar(255) [pk]
+  label varchar(100) [not null]
+  metadata jsonb
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+}
+
+Table profile {
+  ciHash varchar(64) [unique]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  diHash varchar(64) [unique]
+  emailEncrypted text [not null]
+  emailHash varchar(64) [not null, unique]
+  id varchar(255) [pk]
+  image varchar(255)
+  metadata jsonb
+  name varchar(120) [not null]
+  phoneNumberEncrypted text
+  phoneNumberHash varchar(64) [unique]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  user varchar(255) [not null, unique]
+}
+
+Table qna {
+  answer text
+  assignee_id varchar(255)
+  category text [not null]
+  content text [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  metadata jsonb
+  priority varchar(20) [not null]
+  status varchar(20) [not null]
+  title varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  user_id varchar(255) [not null]
+}
+
+Table revoked_auth_family {
+  expiresAt timestamptz [not null]
+  familyId uuid [pk]
+
+  indexes {
+    (expiresAt) [name: 'revoked_auth_family_expires_at_idx']
+  }
+}
+
+Table role {
+  authVersion int [not null]
+  code varchar(50) [not null, unique]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  description varchar(255)
+  id varchar(255) [pk]
+  isSystem boolean [not null]
+  label varchar(100)
+  metadata jsonb
+  permissions text[] [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+}
+
+Table support_message {
+  content text [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  metadata jsonb
+  readAt timestamptz
+  room_id varchar(255) [not null]
+  senderType varchar(20) [not null]
+  sender_user_id varchar(255)
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+
+  indexes {
+    (room_id, createdAt, id) [name: 'support_message_room_created_at_index']
+  }
+}
+
+Table support_room {
+  assignee_id varchar(255)
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  lastMessageAt timestamptz
+  metadata jsonb
+  status varchar(20) [not null]
+  title varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  user_id varchar(255) [not null]
+
+  indexes {
+    (status, lastMessageAt) [name: 'support_room_status_last_message_at_index']
+  }
+}
+
+Table system_config {
+  code text [not null, unique]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  description varchar(255)
+  id varchar(255) [pk]
+  metadata jsonb
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  value jsonb [not null]
+
+  indexes {
+    (code) [name: 'system_config_code_index']
+  }
+}
+
+Table term {
+  content text [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  isNoticeRequired boolean [not null]
+  metadata jsonb
+  publishedAt timestamptz
+  reason text [not null]
+  summary text [not null]
+  termGroup varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  version varchar(50) [not null]
+
+  indexes {
+    (termGroup, version) [unique, name: 'service_term_group_version_unique']
+  }
+}
+
+Table term_group {
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  isRequired boolean [not null]
+  metadata jsonb
+  sortOrder int [not null]
+  title varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+}
+
+Table twoFactor {
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  failedVerificationCount int [not null]
+  id varchar(255) [pk]
+  lastUsedStep int
+  lockedUntil timestamptz
+  metadata jsonb
+  secret varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  user varchar(255) [not null, unique]
+  verified boolean [not null]
+}
+
+Table upload {
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  metadata jsonb
+  mimeType varchar(100) [not null]
+  originalName varchar(255) [not null]
+  size int [not null]
+  status text [not null]
+  storedName varchar(255) [not null]
+  subDir varchar(100) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  url varchar(500) [not null]
+
+  indexes {
+    (status) [name: 'upload_status_index']
+    (storedName) [name: 'upload_storedName_index']
+    (subDir) [name: 'upload_subDir_index']
+  }
+}
+
+Table user {
+  authVersion int [not null]
+  banExpires timestamptz
+  banReason varchar(255)
+  banned boolean [not null]
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  emailVerified boolean [not null]
+  id varchar(255) [pk]
+  metadata jsonb
+  phoneNumberVerified boolean [not null]
+  role varchar(255)
+  twoFactorEnabled boolean [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+}
+
+Table user_term_agreement {
+  createdAt timestamptz [not null]
+  createdBy varchar(255)
+  deletedAt timestamptz
+  deletedBy varchar(255)
+  id varchar(255) [pk]
+  isAgreed boolean [not null]
+  metadata jsonb
+  term varchar(255) [not null]
+  updatedAt timestamptz [not null]
+  updatedBy varchar(255)
+  user varchar(255) [not null]
+}
+
+Ref account_user_foreign: account.user > user.id [delete: cascade]
+Ref faq_embedding_faq_fk: faq_embedding.faqId - faq.id [delete: cascade, update: cascade]
+Ref faq_embedding_retry_faq_fk: faq_embedding_retry.faqId - faq.id [delete: cascade, update: cascade]
+Ref profile_user_foreign: profile.user - user.id
+Ref qna_assignee_id_foreign: qna.assignee_id > user.id [delete: set null]
+Ref qna_user_id_foreign: qna.user_id > user.id [delete: cascade]
+Ref support_message_room_id_foreign: support_message.room_id > support_room.id [delete: cascade]
+Ref support_message_sender_user_id_foreign: support_message.sender_user_id > user.id [delete: set null]
+Ref support_room_assignee_id_foreign: support_room.assignee_id > user.id [delete: set null]
+Ref support_room_user_id_foreign: support_room.user_id > user.id [delete: cascade]
+Ref term_termGroup_foreign: term.termGroup > term_group.id [delete: cascade]
+Ref twoFactor_user_foreign: twoFactor.user - user.id [delete: cascade]
+Ref user_role_foreign: user.role > role.id [delete: set null]
+Ref user_term_agreement_term_foreign: user_term_agreement.term > term.id [delete: cascade]
+Ref user_term_agreement_user_foreign: user_term_agreement.user > user.id [delete: cascade]
+
+// Logical outbox references are intentionally not declared as Ref constraints:
+// eventName + JSON payload may reference QNA, SUPPORT_ROOM, USER, or auth challenge data in KV storage.

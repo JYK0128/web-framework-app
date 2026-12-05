@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ApplicationError, TimeUtil } from '@pkg/shared/common';
-import axios from 'axios';
 import { importPKCS8, SignJWT } from 'jose';
 import { z } from 'zod';
 
+import { createExternalHttpClient } from '#http/external-http-client';
 import type { PushConfigDto } from '#notification/dto/push-config.dto';
 import { NOTIFICATION_MODULE_OPTIONS, type NotificationModuleOptions, type PushMessage } from '#notification/notification.interface';
 import { type NotificationProvider, parseNotificationResult } from '#notification/provider-response';
@@ -24,7 +24,7 @@ export class PushAdapter {
     }
   }
 
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createExternalHttpClient();
 
   private cachedToken?: { fingerprint: string, token: string, expiresAt: number };
   private pendingToken?: { fingerprint: string, promise: Promise<string> };

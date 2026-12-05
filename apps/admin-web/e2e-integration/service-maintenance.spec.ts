@@ -11,7 +11,7 @@ type MaintenanceConfig = {
   recurring: { enabled: boolean, message: string, daysOfWeek: number[], startTime: string, endTime: string }
 };
 
-async function signInAdmin(page: Page): Promise<string> {
+async function signInAdmin(page: Page): Promise<void> {
   await page.goto('/login');
   await page.waitForLoadState('networkidle');
   await page.getByLabel('이메일').fill(ADMIN_EMAIL);
@@ -22,7 +22,6 @@ async function signInAdmin(page: Page): Promise<string> {
   const loginResponse = await loginResponsePromise;
   expect(loginResponse.status()).toBe(200);
   await expect(page).toHaveURL(/\/profile$/);
-  return (await loginResponse.json()).data.accessToken as string;
 }
 
 async function signInService(page: Page) {
@@ -40,8 +39,8 @@ async function signInService(page: Page) {
   expect((await initialConfigResponsePromise).status()).toBe(200);
 }
 
-async function readAdminMaintenance(request: APIRequestContext, auth: { Authorization: string }): Promise<MaintenanceConfig> {
-  const response = await request.get('/api/v1/service-config', { headers: auth });
+async function readAdminMaintenance(request: APIRequestContext): Promise<MaintenanceConfig> {
+  const response = await request.get('/api/v1/service-config');
   expect(response.status()).toBe(200);
   return (await response.json()).data.maintenance as MaintenanceConfig;
 }
@@ -54,17 +53,15 @@ async function readServiceMaintenance(request: APIRequestContext): Promise<Maint
 
 async function saveMaintenanceThroughAdminApi(
   request: APIRequestContext,
-  auth: { Authorization: string },
   expected: MaintenanceConfig,
 ) {
   const updateResponse = await request.patch('/api/v1/service-config', {
-    headers: auth,
     data: { maintenance: expected },
   });
   expect(updateResponse.status()).toBe(200);
 
   // Confirm the write through Admin's read API and Service's public read API.
-  expect(await readAdminMaintenance(request, auth)).toEqual(expected);
+  expect(await readAdminMaintenance(request)).toEqual(expected);
   expect(await readServiceMaintenance(request)).toEqual(expected);
 }
 
@@ -103,9 +100,8 @@ function activeRecurringWindow() {
 }
 
 test('Admin-saved maintenance values persist and determine Service screen access', async ({ page, context, request }) => {
-  const accessToken = await signInAdmin(page);
-  const auth = { Authorization: `Bearer ${accessToken}` };
-  const originalMaintenance = await readAdminMaintenance(request, auth);
+  await signInAdmin(page);
+  const originalMaintenance = await readAdminMaintenance(page.request);
   expect(await readServiceMaintenance(request)).toEqual(originalMaintenance);
 
   const servicePage = await context.newPage();
@@ -123,7 +119,7 @@ test('Admin-saved maintenance values persist and determine Service screen access
     const prepareResponsePromise = page.waitForResponse((response) => response.url().includes('/api/v1/service-config') && response.request().method() === 'PATCH');
     await page.getByRole('button', { name: '저장' }).click();
     expect((await prepareResponsePromise).status()).toBe(200);
-    const availableConfig = await readAdminMaintenance(request, auth);
+    const availableConfig = await readAdminMaintenance(page.request);
     expect(availableConfig.temporary.enabled).toBe(false);
     expect(availableConfig.recurring.enabled).toBe(false);
     expect(await readServiceMaintenance(request)).toEqual(availableConfig);
@@ -138,7 +134,7 @@ test('Admin-saved maintenance values persist and determine Service screen access
     await page.getByRole('button', { name: '저장' }).click();
     expect((await saveResponsePromise).status()).toBe(200);
 
-    const adminSavedConfig = await readAdminMaintenance(request, auth);
+    const adminSavedConfig = await readAdminMaintenance(page.request);
     expect(adminSavedConfig.temporary).toEqual({ enabled: true, message: adminSavedMessage, startAt: null, endAt: null });
     expect(adminSavedConfig.recurring.enabled).toBe(false);
     expect(await readServiceMaintenance(request)).toEqual(adminSavedConfig);
@@ -152,7 +148,7 @@ test('Admin-saved maintenance values persist and determine Service screen access
     const disableResponsePromise = page.waitForResponse((response) => response.url().includes('/api/v1/service-config') && response.request().method() === 'PATCH');
     await page.getByRole('button', { name: '저장' }).click();
     expect((await disableResponsePromise).status()).toBe(200);
-    const disabledConfig = await readAdminMaintenance(request, auth);
+    const disabledConfig = await readAdminMaintenance(page.request);
     expect(disabledConfig.temporary.enabled).toBe(false);
     expect(await readServiceMaintenance(request)).toEqual(disabledConfig);
     await refetchServiceConfig(servicePage);
@@ -166,7 +162,7 @@ test('Admin-saved maintenance values persist and determine Service screen access
       temporary: { enabled: true, message: `미래 시작 점검 ${Date.now()}`, startAt: futureStart, endAt: futureEnd },
       recurring: { ...disabledConfig.recurring, enabled: false },
     };
-    await saveMaintenanceThroughAdminApi(request, auth, futureConfig);
+    await saveMaintenanceThroughAdminApi(page.request, futureConfig);
     await refetchServiceConfig(servicePage);
     await expect(servicePage.getByRole('heading', { name: 'Q&A', level: 1 })).toBeVisible();
 
@@ -179,7 +175,7 @@ test('Admin-saved maintenance values persist and determine Service screen access
       },
       recurring: { ...disabledConfig.recurring, enabled: false },
     };
-    await saveMaintenanceThroughAdminApi(request, auth, expiredConfig);
+    await saveMaintenanceThroughAdminApi(page.request, expiredConfig);
     await refetchServiceConfig(servicePage);
     await expect(servicePage.getByRole('heading', { name: 'Q&A', level: 1 })).toBeVisible();
 
@@ -189,7 +185,7 @@ test('Admin-saved maintenance values persist and determine Service screen access
       temporary: { enabled: false, message: adminSavedMessage, startAt: null, endAt: null },
       recurring: { enabled: true, message: recurringMessage, daysOfWeek: [], startTime: recurringWindow.startTime, endTime: recurringWindow.endTime },
     };
-    await saveMaintenanceThroughAdminApi(request, auth, recurringConfig);
+    await saveMaintenanceThroughAdminApi(page.request, recurringConfig);
     await refetchServiceConfig(servicePage);
     await expect(servicePage.getByRole('heading', { name: 'Q&A', level: 1 })).toBeVisible();
 
@@ -197,19 +193,18 @@ test('Admin-saved maintenance values persist and determine Service screen access
       temporary: recurringConfig.temporary,
       recurring: { ...recurringConfig.recurring, daysOfWeek: recurringWindow.daysOfWeek },
     };
-    await saveMaintenanceThroughAdminApi(request, auth, recurringActiveConfig);
+    await saveMaintenanceThroughAdminApi(page.request, recurringActiveConfig);
     await refetchServiceConfig(servicePage);
     await expect(servicePage.getByText('서비스 점검 중입니다', { exact: true })).toBeVisible();
     await expect(servicePage.getByText(recurringMessage, { exact: true })).toBeVisible();
     await expect(servicePage.getByRole('heading', { name: 'Q&A', level: 1 })).toHaveCount(0);
   }
   finally {
-    const restoreResponse = await request.patch('/api/v1/service-config', {
-      headers: auth,
+    const restoreResponse = await page.request.patch('/api/v1/service-config', {
       data: { maintenance: originalMaintenance },
     });
     expect(restoreResponse.status()).toBe(200);
-    expect(await readAdminMaintenance(request, auth)).toEqual(originalMaintenance);
+    expect(await readAdminMaintenance(page.request)).toEqual(originalMaintenance);
     expect(await readServiceMaintenance(request)).toEqual(originalMaintenance);
     await servicePage.close();
   }

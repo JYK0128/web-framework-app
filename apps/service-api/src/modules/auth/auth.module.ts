@@ -9,6 +9,7 @@ import { AuthProfileModule } from '~/modules/auth/profile/profile.module';
 import { ResetDemoDataScheduler } from '~/modules/auth/reset-demo-data.scheduler';
 import { AuthSessionModule } from '~/modules/auth/session/session.module';
 import { AuthTwoFactorModule } from '~/modules/auth/two-factor/two-factor.module';
+import { SystemConfigsModule } from '~/modules/system-config/system-configs.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AuthTwoFactorModule } from '~/modules/auth/two-factor/two-factor.module
     AuthSessionModule,
     AuthTwoFactorModule,
     AuthOAuthModule,
+    SystemConfigsModule,
   ],
   providers: [ResetDemoDataScheduler],
 })

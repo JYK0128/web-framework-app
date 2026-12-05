@@ -5,14 +5,15 @@ import { Type } from 'class-transformer';
 import { ValidateNested } from 'class-validator';
 
 import { AdminEmailConfigResponseDto } from '~/modules/system-config/admin-email/admin-email-config.response.dto';
+import { FaqAiSettingsDto } from '~/modules/system-config/faq-ai-settings.dto';
 import { OAuthConfigDto } from '~/modules/system-config/oauth/oauth-config.dto';
-import { WebhookConfigDto } from '~/modules/system-config/webhook/webhook-config.dto';
+import { AdminWebhookConfigResponseDto } from '~/modules/system-config/webhook/admin-webhook-config.response.dto';
 
 export class GetSystemConfigResponseDto extends BaseDto {
-  @ApiProperty({ type: WebhookConfigDto })
+  @ApiProperty({ type: AdminWebhookConfigResponseDto })
   @ValidateNested()
-  @Type(() => WebhookConfigDto)
-  webhook!: WebhookConfigDto;
+  @Type(() => AdminWebhookConfigResponseDto)
+  webhook!: AdminWebhookConfigResponseDto;
 
   @ApiProperty({ type: NotificationConfigDto })
   @ValidateNested()
@@ -29,6 +30,8 @@ export class GetSystemConfigResponseDto extends BaseDto {
   @Type(() => AdminEmailConfigResponseDto)
   adminEmail!: AdminEmailConfigResponseDto;
 
-  @ApiProperty({ type: Object })
-  faqAi!: Record<string, unknown>;
+  @ApiProperty({ type: FaqAiSettingsDto })
+  @ValidateNested()
+  @Type(() => FaqAiSettingsDto)
+  faqAi!: FaqAiSettingsDto;
 }

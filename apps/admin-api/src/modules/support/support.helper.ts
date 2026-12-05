@@ -77,15 +77,29 @@ function maskMessageContent(content: string): string {
 
 export function maskMessages(response: GetSupportMessagesResponseDto): GetSupportMessagesResponseDto {
   return GetSupportMessagesResponseDto.parse({
-    ...response,
     items: response.items.map((message) => SupportMessageItemDto.parse({
-      ...message,
+      id: message.id,
+      roomId: message.roomId,
+      senderUserId: message.senderUserId,
       senderName: message.senderType === 'user' ? maskName(message.senderName) : message.senderName,
+      senderType: message.senderType,
       content: maskMessageContent(message.content),
+      readAt: message.readAt,
+      createdAt: message.createdAt,
     })),
   });
 }
 
 export function maskRoom(room: SupportRoomItemDto): SupportRoomItemDto {
-  return SupportRoomItemDto.parse({ ...room, title: maskMessageContent(room.title), userName: maskName(room.userName) });
+  return SupportRoomItemDto.parse({
+    id: room.id,
+    title: maskMessageContent(room.title),
+    status: room.status,
+    userId: room.userId,
+    userName: maskName(room.userName),
+    assigneeName: room.assigneeName,
+    lastMessageAt: room.lastMessageAt,
+    createdAt: room.createdAt,
+    updatedAt: room.updatedAt,
+  });
 }

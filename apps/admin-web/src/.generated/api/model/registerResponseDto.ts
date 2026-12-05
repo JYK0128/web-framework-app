@@ -8,5 +8,4 @@
 
 export interface RegisterResponseDto {
   emailVerificationRequired: boolean;
-  verificationEmailQueued: boolean;
 }

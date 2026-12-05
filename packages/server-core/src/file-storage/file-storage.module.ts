@@ -7,7 +7,7 @@ import { FileStorageService } from '#file-storage/file-storage.service';
 export class FileStorageModule {
   static forRoot(adapters: FileStorageModuleOptions, providers: Provider[] = []): DynamicModule {
     const adapterTypes = [...new Set(Object.values(adapters))];
-    const adapterNames = Object.keys(adapters);
+    const adapterEntries = Object.entries(adapters);
 
     return {
       module: FileStorageModule,
@@ -18,7 +18,7 @@ export class FileStorageModule {
         {
           provide: FileStorageService,
           useFactory: (...instances: FileStorageAdapter[]) => new FileStorageService(
-            new Map(adapterNames.map((name, index) => [name, instances[index]])),
+            new Map(adapterEntries.map(([name, adapter]) => [name, instances[adapterTypes.indexOf(adapter)]])),
           ),
           inject: adapterTypes,
         },
@@ -27,5 +27,3 @@ export class FileStorageModule {
     };
   }
 }
-
-export { FileStorageModule as StorageModule };

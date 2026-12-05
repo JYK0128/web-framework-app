@@ -27,6 +27,7 @@ import type {
 import type {
   AuthControllerChangePasswordV1200,
   AuthControllerCompleteTwoFactorLoginV1200,
+  AuthControllerCreatePhoneVerificationV1200,
   AuthControllerDisableTwoFactorV1200,
   AuthControllerEnableTwoFactorV1200,
   AuthControllerFindIdV1200,
@@ -39,10 +40,13 @@ import type {
   AuthControllerRequestEmailVerificationV1200,
   AuthControllerRequestPasswordResetV1200,
   AuthControllerResetPasswordV1200,
+  AuthControllerSocketTokenV1200,
   AuthControllerUnregisterV1200,
   AuthControllerVerifyEmailV1200,
   AuthControllerVerifyPhoneNumberV1200,
   ChangePasswordRequestDto,
+  CreatePhoneVerificationRequestDto,
+  DisableTwoFactorRequestDto,
   EmailVerificationRequestDto,
   EnableTwoFactorRequestDto,
   FindIdRequestDto,
@@ -594,6 +598,70 @@ export const useAuthControllerChangePasswordV1 = <TError = unknown,
       return useMutation(getAuthControllerChangePasswordV1MutationOptions(options), queryClient);
     }
     /**
+ * @summary 현재 계정에 본인확인 ID 발급
+ */
+export const authControllerCreatePhoneVerificationV1 = (
+    createPhoneVerificationRequestDto: CreatePhoneVerificationRequestDto,
+ options?: SecondParameter<typeof axios>,signal?: AbortSignal
+) => {
+
+
+      return axios<AuthControllerCreatePhoneVerificationV1200>(
+      {url: `/api/v1/auth/phone/verification`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: createPhoneVerificationRequestDto, signal
+    },
+      options);
+    }
+
+
+
+
+export const getAuthControllerCreatePhoneVerificationV1MutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerCreatePhoneVerificationV1>>, TError,{data: CreatePhoneVerificationRequestDto}, TContext>, request?: SecondParameter<typeof axios>}
+): UseMutationOptions<Awaited<ReturnType<typeof authControllerCreatePhoneVerificationV1>>, TError,{data: CreatePhoneVerificationRequestDto}, TContext> => {
+
+const mutationKey = ['authControllerCreatePhoneVerificationV1'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authControllerCreatePhoneVerificationV1>>, {data: CreatePhoneVerificationRequestDto}> = (props) => {
+          const {data} = props ?? {};
+
+          return  authControllerCreatePhoneVerificationV1(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AuthControllerCreatePhoneVerificationV1MutationResult = NonNullable<Awaited<ReturnType<typeof authControllerCreatePhoneVerificationV1>>>
+    export type AuthControllerCreatePhoneVerificationV1MutationBody = CreatePhoneVerificationRequestDto
+    export type AuthControllerCreatePhoneVerificationV1MutationError = unknown
+
+    /**
+ * @summary 현재 계정에 본인확인 ID 발급
+ */
+export const useAuthControllerCreatePhoneVerificationV1 = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerCreatePhoneVerificationV1>>, TError,{data: CreatePhoneVerificationRequestDto}, TContext>, request?: SecondParameter<typeof axios>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof authControllerCreatePhoneVerificationV1>>,
+        TError,
+        {data: CreatePhoneVerificationRequestDto},
+        TContext
+      > => {
+      return useMutation(getAuthControllerCreatePhoneVerificationV1MutationOptions(options), queryClient);
+    }
+    /**
  * @summary PortOne 본인인증 결과 검증 및 관리자 계정에 반영
  */
 export const authControllerVerifyPhoneNumberV1 = (
@@ -750,6 +818,68 @@ export function useAuthControllerMeV1<TData = Awaited<ReturnType<typeof authCont
 
 
 /**
+ * @summary Socket.IO 연결 티켓 발급
+ */
+export const authControllerSocketTokenV1 = (
+
+ options?: SecondParameter<typeof axios>,signal?: AbortSignal
+) => {
+
+
+      return axios<AuthControllerSocketTokenV1200>(
+      {url: `/api/v1/auth/socket-token`, method: 'POST', signal
+    },
+      options);
+    }
+
+
+
+
+export const getAuthControllerSocketTokenV1MutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerSocketTokenV1>>, TError,void, TContext>, request?: SecondParameter<typeof axios>}
+): UseMutationOptions<Awaited<ReturnType<typeof authControllerSocketTokenV1>>, TError,void, TContext> => {
+
+const mutationKey = ['authControllerSocketTokenV1'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authControllerSocketTokenV1>>, void> = () => {
+
+
+          return  authControllerSocketTokenV1(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AuthControllerSocketTokenV1MutationResult = NonNullable<Awaited<ReturnType<typeof authControllerSocketTokenV1>>>
+
+    export type AuthControllerSocketTokenV1MutationError = unknown
+
+    /**
+ * @summary Socket.IO 연결 티켓 발급
+ */
+export const useAuthControllerSocketTokenV1 = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerSocketTokenV1>>, TError,void, TContext>, request?: SecondParameter<typeof axios>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof authControllerSocketTokenV1>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getAuthControllerSocketTokenV1MutationOptions(options), queryClient);
+    }
+    /**
  * @summary 운영자 로그인
  */
 export const authControllerLoginV1 = (
@@ -1135,13 +1265,15 @@ export const useAuthControllerEnableTwoFactorV1 = <TError = unknown,
  * @summary 2단계 인증 끄기
  */
 export const authControllerDisableTwoFactorV1 = (
-
+    disableTwoFactorRequestDto: DisableTwoFactorRequestDto,
  options?: SecondParameter<typeof axios>,signal?: AbortSignal
 ) => {
 
 
       return axios<AuthControllerDisableTwoFactorV1200>(
-      {url: `/api/v1/auth/2fa/disable`, method: 'POST', signal
+      {url: `/api/v1/auth/2fa/disable`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: disableTwoFactorRequestDto, signal
     },
       options);
     }
@@ -1150,8 +1282,8 @@ export const authControllerDisableTwoFactorV1 = (
 
 
 export const getAuthControllerDisableTwoFactorV1MutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, TError,void, TContext>, request?: SecondParameter<typeof axios>}
-): UseMutationOptions<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, TError,void, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, TError,{data: DisableTwoFactorRequestDto}, TContext>, request?: SecondParameter<typeof axios>}
+): UseMutationOptions<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, TError,{data: DisableTwoFactorRequestDto}, TContext> => {
 
 const mutationKey = ['authControllerDisableTwoFactorV1'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -1163,10 +1295,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, {data: DisableTwoFactorRequestDto}> = (props) => {
+          const {data} = props ?? {};
 
-
-          return  authControllerDisableTwoFactorV1(requestOptions)
+          return  authControllerDisableTwoFactorV1(data,requestOptions)
         }
 
 
@@ -1177,18 +1309,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type AuthControllerDisableTwoFactorV1MutationResult = NonNullable<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>>
-
+    export type AuthControllerDisableTwoFactorV1MutationBody = DisableTwoFactorRequestDto
     export type AuthControllerDisableTwoFactorV1MutationError = unknown
 
     /**
  * @summary 2단계 인증 끄기
  */
 export const useAuthControllerDisableTwoFactorV1 = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, TError,void, TContext>, request?: SecondParameter<typeof axios>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>, TError,{data: DisableTwoFactorRequestDto}, TContext>, request?: SecondParameter<typeof axios>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof authControllerDisableTwoFactorV1>>,
         TError,
-        void,
+        {data: DisableTwoFactorRequestDto},
         TContext
       > => {
       return useMutation(getAuthControllerDisableTwoFactorV1MutationOptions(options), queryClient);

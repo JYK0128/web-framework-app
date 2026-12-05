@@ -30,7 +30,7 @@ const form = useAppForm({
 });
 
 <form.AppForm>
-  <form.Layout onSubmit={() => void form.handleSubmit()}>
+  <form.Layout onSubmit={() => form.handleSubmit()}>
     <form.AppField name="content">
       {(field) => <field.Editor label="본문" description="내용을 입력하세요." />}
     </form.AppField>

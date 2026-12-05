@@ -1,9 +1,22 @@
 import { Migration } from '@mikro-orm/migrations';
-import { OAUTH_PROVIDER_IDS } from '@pkg/server-core/oauth';
+
+const ALLOWED_PROVIDER_IDS = [
+  'google',
+  'kakao',
+  'naver',
+  'github',
+  'apple',
+  'microsoft',
+  'discord',
+  'line',
+  'facebook',
+  'instagram',
+  'x',
+] as const;
 
 export class Migration20261106010000OAuthProviderRegistry extends Migration {
   override up(): void {
-    const allowedIds = OAUTH_PROVIDER_IDS.map((id) => `'${id}'`).join(', ');
+    const allowedIds = ALLOWED_PROVIDER_IDS.map((id) => `'${id}'`).join(', ');
     this.addSql(`
       update "system_config" as config
       set "value" = coalesce((
@@ -17,6 +30,6 @@ export class Migration20261106010000OAuthProviderRegistry extends Migration {
   }
 
   override down(): void {
-    this.addSql('-- Removed unsupported OAuth provider configuration cannot be restored.');
+    throw new Error('This migration is irreversible because removed OAuth provider configurations cannot be restored.');
   }
 }

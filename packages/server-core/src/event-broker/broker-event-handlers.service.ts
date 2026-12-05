@@ -8,10 +8,12 @@ import { ApplicationError } from '@pkg/shared/common';
 import { BROKER_CONSUMER_METADATA, type BrokerConsumerMetadata } from './broker-consumer.decorator';
 import type { BrokerConsumerOptions } from './event-broker.interface';
 import { EventBroker } from './event-broker.service';
+import { getBrokerEventName } from './event-name';
 
 interface HandlerSubscription {
   broker: EventBroker
   event: Type<IEvent>
+  eventName: string
   options: BrokerConsumerOptions
   handlers: Type<IEventHandler>[]
 }
@@ -31,12 +33,12 @@ export class BrokerEventHandlers implements OnApplicationBootstrap, OnModuleDest
     const subscriptions = this.discoverSubscriptions();
 
     try {
-      for (const { broker, event, options, handlers } of subscriptions) {
-        const stop = await broker.subscribe<unknown>(event.name, async (payload) => {
+      for (const { broker, event, eventName, options, handlers } of subscriptions) {
+        const stop = await broker.subscribe<unknown>(eventName, async (payload) => {
           if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
             throw new ApplicationError({ code: 'INTERNAL_SERVER_ERROR', status: HttpStatus.INTERNAL_SERVER_ERROR });
           }
-          const instance = Object.assign(Object.create(event.prototype as object) as IEvent, payload);
+          const instance = Object.setPrototypeOf(payload, event.prototype as object) as IEvent;
           for (const type of handlers) {
             const handler = await this.moduleRef.resolve(type, undefined, { strict: false });
             await handler.handle(instance);
@@ -48,7 +50,9 @@ export class BrokerEventHandlers implements OnApplicationBootstrap, OnModuleDest
     catch (error) {
       const cleanup = await Promise.allSettled(this.stops.splice(0).map((stop) => stop()));
       for (const result of cleanup) {
-        if (result.status === 'rejected') this.logger.error('Failed to stop broker handler subscription after startup failure', result.reason);
+        if (result.status === 'rejected') {
+          this.logger.error(`Failed to stop broker handler subscription after startup failure. Error type: ${errorType(result.reason)}`);
+        }
       }
       throw error;
     }
@@ -67,7 +71,7 @@ export class BrokerEventHandlers implements OnApplicationBootstrap, OnModuleDest
       if (broker.adapterName === 'in-memory') continue;
       const { broker: _broker, ...options } = metadata;
       for (const event of events) {
-        this.addSubscription(subscriptions, broker, event, options, wrapper.metatype as Type<IEventHandler>);
+        this.addSubscription(subscriptions, broker, event, getBrokerEventName(event), options, wrapper.metatype as Type<IEventHandler>);
       }
     }
 
@@ -75,14 +79,15 @@ export class BrokerEventHandlers implements OnApplicationBootstrap, OnModuleDest
   }
 
   private addSubscription(
-    subscriptions: HandlerSubscription[], broker: EventBroker, event: Type<IEvent>,
+    subscriptions: HandlerSubscription[], broker: EventBroker, event: Type<IEvent>, eventName: string,
     options: BrokerConsumerOptions, handler: Type<IEventHandler>,
   ): void {
     let subscription = subscriptions.find((item) => item.broker === broker && item.event === event
+      && item.eventName === eventName
       && item.options.group === options.group && item.options.consumer === options.consumer
       && item.options.retryIdleMs === options.retryIdleMs);
     if (!subscription) {
-      subscription = { broker, event, options, handlers: [] };
+      subscription = { broker, event, eventName, options, handlers: [] };
       subscriptions.push(subscription);
     }
     if (!subscription.handlers.includes(handler)) subscription.handlers.push(handler);
@@ -93,4 +98,8 @@ export class BrokerEventHandlers implements OnApplicationBootstrap, OnModuleDest
     const failure = results.find((result) => result.status === 'rejected');
     if (failure?.status === 'rejected') throw failure.reason;
   }
+}
+
+function errorType(error: unknown): string {
+  return error instanceof Error ? error.name : 'UnknownError';
 }

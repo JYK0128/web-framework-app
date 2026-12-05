@@ -47,6 +47,8 @@
 
 - 앱별 encrypted `.env.prd`는 Git에 포함하고 복호화 키는 GitHub Secrets에 보관한다. 배포 작업용 로컬 키 사본은 정리했다.
 - 기존 root secret의 같은 32바이트를 새 env 계약의 base64url로 인코딩했다. 두 API는 동일한 root secret을 사용한다. 기존 데이터와 세션은 이전하지 않았다.
+- API 서명 키는 별도로 관리한다. GitHub Secrets의 `ADMIN_API_USER_JWT_SECRET`과 `SERVICE_API_USER_JWT_SECRET`은 서로 다른 32바이트 base64url 값이어야 하며, `MACHINE_JWT_SECRET`은 양쪽 API에 동일하게 주입한다. 이 값들이 없으면 배포 전 설정 검증이 실패한다.
+- API별 사용자 JWT signing key 교체로 기존 access JWT는 만료 전이라도 거부된다. Redis refresh token은 유지되므로 브라우저 BFF와 모바일 클라이언트는 갱신 요청으로 새 access JWT를 발급받는다.
 - 운영 URL, 앱별 내부 포트 3000, network, uploads volume, PortOne 공개 build 값은 GitHub Variables에 등록했다. PortOne의 실제 본인인증 업무 테스트를 수행한 것은 아니다.
 - `.local`과 plaintext env/key 파일은 Docker build context 및 Git에서 제외한다.
 

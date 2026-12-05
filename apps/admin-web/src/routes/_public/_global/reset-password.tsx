@@ -80,7 +80,7 @@ function ResetPasswordPage() {
                 <form.AppForm>
                   <FormLayout
                     id="reset-password-form"
-                    onSubmit={() => void form.handleSubmit()}
+                    onSubmit={() => form.handleSubmit()}
                     className="gap-4"
                   >
                     <p className="text-sm text-muted-foreground">

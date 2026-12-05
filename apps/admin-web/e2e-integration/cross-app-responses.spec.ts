@@ -10,7 +10,7 @@ function uniqueText(prefix: string): string {
   return `${prefix} ${suffix}`;
 }
 
-async function login(page: Page, appUrl: string, email: string): Promise<string> {
+async function login(page: Page, appUrl: string, email: string): Promise<void> {
   await page.goto(`${appUrl}/login`);
   await page.waitForLoadState('networkidle');
   await page.getByLabel('이메일').fill(email);
@@ -19,7 +19,7 @@ async function login(page: Page, appUrl: string, email: string): Promise<string>
   await page.getByRole('button', { name: '로그인' }).click();
   const response = await responsePromise;
   expect(response.status()).toBe(200);
-  return (await response.json()).data.accessToken as string;
+  await expect(page).not.toHaveURL(/\/login/);
 }
 
 test('Service customer Q&A receives the answer written by Admin', async ({ page, context }) => {
@@ -27,12 +27,10 @@ test('Service customer Q&A receives the answer written by Admin', async ({ page,
   const title = uniqueText('E2E customer question');
   const question = `Cross-app question: ${title}`;
   const answer = `Cross-app Admin answer: ${title}`;
-  let customerToken: string | undefined;
-  let adminToken: string | undefined;
   let qnaId: string | undefined;
 
   try {
-    customerToken = await login(servicePage, SERVICE_WEB_URL, CUSTOMER_EMAIL);
+    await login(servicePage, SERVICE_WEB_URL, CUSTOMER_EMAIL);
     await servicePage.goto(`${SERVICE_WEB_URL}/qna`);
     await servicePage.getByRole('button', { name: '문의 등록' }).click();
     const createDialog = servicePage.getByRole('dialog');
@@ -47,12 +45,11 @@ test('Service customer Q&A receives the answer written by Admin', async ({ page,
     expect(createResponse.status()).toBe(201);
     qnaId = (await createResponse.json()).data.id as string;
 
-    const customerAuth = { headers: { Authorization: `Bearer ${customerToken}` } };
-    const createdQna = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/qna/${qnaId}`, customerAuth);
+    const createdQna = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/qna/${qnaId}`);
     expect(createdQna.status()).toBe(200);
     expect((await createdQna.json()).data).toMatchObject({ id: qnaId, title, content: question, answer: null, status: 'open' });
 
-    adminToken = await login(page, process.env.ADMIN_WEB_URL ?? 'http://localhost:13000', ADMIN_EMAIL);
+    await login(page, process.env.ADMIN_WEB_URL ?? 'http://localhost:13000', ADMIN_EMAIL);
     await page.goto('/qna');
     const qnaListResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -74,12 +71,11 @@ test('Service customer Q&A receives the answer written by Admin', async ({ page,
     await answerDialog.getByRole('button', { name: '저장' }).click();
     expect((await updateResponsePromise).status()).toBe(200);
 
-    const adminAuth = { headers: { Authorization: `Bearer ${adminToken}` } };
-    const adminReadback = await page.request.get(`/api/v1/qna/${qnaId}`, adminAuth);
+    const adminReadback = await page.request.get(`/api/v1/qna/${qnaId}`);
     expect(adminReadback.status()).toBe(200);
     expect((await adminReadback.json()).data).toMatchObject({ id: qnaId, answer, status: 'answered' });
 
-    const serviceReadback = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/qna/${qnaId}`, customerAuth);
+    const serviceReadback = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/qna/${qnaId}`);
     expect(serviceReadback.status()).toBe(200);
     expect((await serviceReadback.json()).data).toMatchObject({ id: qnaId, answer, status: 'answered' });
 
@@ -99,9 +95,8 @@ test('Service customer Q&A receives the answer written by Admin', async ({ page,
     await expect(servicePage.getByRole('dialog').getByText(answer, { exact: true })).toBeVisible();
   }
   finally {
-    if (qnaId && (adminToken || customerToken)) {
-      const cleanupToken = adminToken ?? customerToken!;
-      const deleted = await page.request.delete(`/api/v1/qna/${qnaId}`, { headers: { Authorization: `Bearer ${cleanupToken}` } });
+    if (qnaId) {
+      const deleted = await servicePage.request.delete(`${SERVICE_WEB_URL}/api/v1/qna/${qnaId}`);
       expect(deleted.status()).toBe(200);
     }
     await servicePage.close();
@@ -112,12 +107,10 @@ test('Service customer sees the reply sent by Admin in the same support room', a
   const servicePage = await context.newPage();
   const title = uniqueText('E2E customer support');
   const reply = `Cross-app Admin support reply: ${title}`;
-  let customerToken: string | undefined;
-  let adminToken: string | undefined;
   let roomId: string | undefined;
 
   try {
-    customerToken = await login(servicePage, SERVICE_WEB_URL, CUSTOMER_EMAIL);
+    await login(servicePage, SERVICE_WEB_URL, CUSTOMER_EMAIL);
     await servicePage.goto(`${SERVICE_WEB_URL}/support`);
     await servicePage.getByRole('button', { name: '새 상담 시작' }).click();
     const customerDialog = servicePage.getByRole('dialog');
@@ -129,12 +122,11 @@ test('Service customer sees the reply sent by Admin in the same support room', a
     roomId = (await createRoomResponse.json()).data.id as string;
     await expect(customerDialog.getByText(title, { exact: true })).toBeVisible();
 
-    const customerAuth = { headers: { Authorization: `Bearer ${customerToken}` } };
-    const savedRoom = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/support/rooms/${roomId}`, customerAuth);
+    const savedRoom = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/support/rooms/${roomId}`);
     expect(savedRoom.status()).toBe(200);
     expect((await savedRoom.json()).data).toMatchObject({ id: roomId, title, status: 'open' });
 
-    adminToken = await login(page, process.env.ADMIN_WEB_URL ?? 'http://localhost:13000', ADMIN_EMAIL);
+    await login(page, process.env.ADMIN_WEB_URL ?? 'http://localhost:13000', ADMIN_EMAIL);
     await page.goto('/support');
     await expect(page.getByRole('heading', { name: '고객지원', level: 1 })).toBeVisible();
     const adminListResponsePromise = page.waitForResponse((response) => {
@@ -154,22 +146,20 @@ test('Service customer sees the reply sent by Admin in the same support room', a
     await adminDialog.getByRole('button', { name: '전송' }).click();
     expect((await sendResponsePromise).status()).toBe(201);
 
-    const adminAuth = { headers: { Authorization: `Bearer ${adminToken}` } };
-    const persistedMessages = await page.request.get(`/api/v1/support/rooms/${roomId}/messages`, adminAuth);
+    const persistedMessages = await page.request.get(`/api/v1/support/rooms/${roomId}/messages`);
     expect(persistedMessages.status()).toBe(200);
     const messages = (await persistedMessages.json()).data.items as Array<{ senderType: string; content: string }>;
     expect(messages).toContainEqual(expect.objectContaining({ senderType: 'agent', content: reply }));
 
     await expect(customerDialog.getByText(reply, { exact: true })).toBeVisible({ timeout: 15_000 });
-    const customerMessages = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/support/rooms/${roomId}/messages`, customerAuth);
+    const customerMessages = await servicePage.request.get(`${SERVICE_WEB_URL}/api/v1/support/rooms/${roomId}/messages`);
     expect(customerMessages.status()).toBe(200);
     const customerReadback = (await customerMessages.json()).data.items as Array<{ senderType: string; content: string }>;
     expect(customerReadback).toContainEqual(expect.objectContaining({ senderType: 'agent', content: reply }));
   }
   finally {
-    if (roomId && customerToken) {
+    if (roomId) {
       const closed = await servicePage.request.patch(`${SERVICE_WEB_URL}/api/v1/support/rooms/${roomId}`, {
-        headers: { Authorization: `Bearer ${customerToken}` },
         data: { status: 'closed' },
       });
       expect(closed.status()).toBe(200);

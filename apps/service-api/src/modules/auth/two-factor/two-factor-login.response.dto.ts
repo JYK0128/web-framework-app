@@ -1,4 +1,4 @@
-import { ApiHideProperty, ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { BaseDto } from '@pkg/server-core/http/dto/base';
 
 @ApiSchema({ name: 'TwoFactorLoginResponse' })
@@ -11,7 +11,4 @@ export class TwoFactorLoginResponseDto extends BaseDto {
 
   @ApiPropertyOptional({ type: String, description: '네이티브 클라이언트용 Refresh Token' })
   refreshToken?: string;
-
-  @ApiHideProperty()
-  refreshTokenTtlSeconds?: number;
 }

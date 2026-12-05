@@ -10,10 +10,10 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "eslint \"src/**/*.ts\" \"*.config.{js,mjs,cjs,ts,mts,cts}\" --fix",
-    "codegen:entities": "MIKRO_ORM_CLI_PREFER_TS=true mikro-orm discovery:export --path './src/core/database/entities/**/*.entity.ts' --out ./src/entities.generated.ts",
-    "codegen:migration": "mikro-orm migration:create",
-    "db:migrate": "mikro-orm migration:up",
-    "db:seed": "mikro-orm seeder:run"
+    "codegen:entities": "MIKRO_ORM_CLI_PREFER_TS=true node --env-file-if-exists=.env ./node_modules/@mikro-orm/cli/cli.js discovery:export --path './src/core/database/entities/**/*.entity.ts' --out ./src/entities.generated.ts",
+    "codegen:migration": "MIKRO_ORM_CLI_PREFER_TS=true node --env-file-if-exists=.env ./node_modules/@mikro-orm/cli/cli.js migration:create --config ./src/core/database/mikro-orm.config.ts",
+    "db:migrate": "MIKRO_ORM_CLI_PREFER_TS=true node --env-file-if-exists=.env ./node_modules/@mikro-orm/cli/cli.js migration:up --config ./src/core/database/mikro-orm.config.ts",
+    "db:seed": "node --env-file-if-exists=.env ./node_modules/@mikro-orm/cli/cli.js seeder:run"
   },
   "mikro-orm": {
     "tsConfigPath": "./tsconfig.app.json",
@@ -24,6 +24,7 @@
     "preferTs": false
   },
   "dependencies": {
+    "@mikro-orm/cli": "7.1.10",
     "@mikro-orm/core": "7.1.10",
     "@mikro-orm/decorators": "7.1.10",
     "@mikro-orm/migrations": "7.1.10",
@@ -48,29 +49,25 @@
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
     "express": "^5.2.1",
-    "express-session": "1.19.0",
     "helmet": "8.3.0",
     "i18next": "26.3.6",
     "i18next-http-middleware": "3.9.8",
-    "jose": "6.2.12",
     "kafkajs": "2.2.4",
     "lodash-es": "4.18.1",
     "nestjs-cls": "6.2.1",
-    "nodemailer": "9.0.5",
+    "nodemailer": "10.3.1",
     "redis": "5.9.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "sanitize-html": "2.17.7",
+    "sanitize-html": "2.18.1",
     "socket.io": "4.8.3",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@mikro-orm/cli": "7.1.10",
     "@pkg/config": "workspace:*",
     "@rsbuild/core": "^2.0.0",
     "@types/amqplib": "0.10.8",
     "@types/express": "5.0.6",
-    "@types/express-session": "1.19.0",
     "@types/lodash-es": "4.17.12",
     "@types/node": "26.1.2",
     "@types/nodemailer": "8.0.1",

@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger, type OnModuleDestroy, type OnMo
 import { ApplicationError, jsonSafeParse } from '@pkg/shared/common';
 import { createClient } from 'redis';
 
-import { type IncrementWithBlockResult, KV_STORE_MODULE_OPTIONS, type KvAdapter, type KvStoreModuleOptions } from '#kv-store/kv-store.interface';
+import { type IncrementWithBlockResult, KV_STORE_MODULE_OPTIONS, type KvAdapter, type KvConditionalSet, type KvStoreModuleOptions } from '#kv-store/kv-store.interface';
 
 const INCREMENT_WITH_BLOCK_SCRIPT = `
 redis.replicate_commands()
@@ -31,6 +31,41 @@ end
 return { current, timeToExpire, 0, 0 }
 `;
 
+const HASH_SET_WITH_TTL_SCRIPT = `
+local existed = redis.call('EXISTS', KEYS[1]) == 1
+local added = redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+local ttl = redis.call('TTL', KEYS[1])
+local requestedTtl = math.max(1, tonumber(ARGV[3]))
+if not existed or ttl == -1 or (ttl >= 0 and ttl < requestedTtl) then
+  redis.call('EXPIRE', KEYS[1], requestedTtl)
+end
+return added
+`;
+
+const HASH_DELETE_IF_KEY_VALUE_SCRIPT = `
+local current = redis.call('GET', KEYS[2])
+if ARGV[1] == 'missing' then
+  if current then return 0 end
+elseif current ~= ARGV[2] then
+  return 0
+end
+return redis.call('HDEL', KEYS[1], ARGV[3])
+`;
+const SET_IF_VALUES_SCRIPT = `
+for i = 1, #KEYS do
+  local marker = ARGV[(i - 1) * 4 + 1]
+  if marker == 'missing' then
+    if redis.call('EXISTS', KEYS[i]) == 1 then return 0 end
+  elseif redis.call('GET', KEYS[i]) ~= ARGV[(i - 1) * 4 + 2] then
+    return 0
+  end
+end
+for i = 1, #KEYS do
+  redis.call('SET', KEYS[i], ARGV[(i - 1) * 4 + 3], 'EX', ARGV[(i - 1) * 4 + 4])
+end
+return 1
+`;
+
 @Injectable()
 export class RedisAdapter implements KvAdapter, OnModuleInit, OnModuleDestroy {
   readonly name = 'redis';
@@ -52,7 +87,7 @@ export class RedisAdapter implements KvAdapter, OnModuleInit, OnModuleDestroy {
     this.client = client;
 
     client.on('error', (err) => {
-      this.logger.error(`[Redis] Connection error: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.error(`[Redis] Connection error. Error type: ${errorType(err)}`);
     });
 
     try {
@@ -61,7 +96,13 @@ export class RedisAdapter implements KvAdapter, OnModuleInit, OnModuleDestroy {
     }
     catch (err) {
       this.client = null;
-      this.logger.error(`[Redis] Failed to connect: ${err instanceof Error ? err.message : String(err)}`);
+      try {
+        client.destroy();
+      }
+      catch (cleanupError) {
+        this.logger.error(`[Redis] Failed to destroy client after connection failure. Error type: ${errorType(cleanupError)}`);
+      }
+      this.logger.error(`[Redis] Failed to connect. Error type: ${errorType(err)}`);
       throw err;
     }
   }
@@ -76,82 +117,119 @@ export class RedisAdapter implements KvAdapter, OnModuleInit, OnModuleDestroy {
         this.logger.log('[Redis] Connection closed gracefully.');
       }
       catch (err) {
-        this.logger.error(`[Redis] Error closing connection: ${err instanceof Error ? err.message : String(err)}`);
+        this.logger.error(`[Redis] Error closing connection. Error type: ${errorType(err)}`);
+        try {
+          client.destroy();
+        }
+        catch (cleanupError) {
+          this.logger.error(`[Redis] Failed to destroy client after close failure. Error type: ${errorType(cleanupError)}`);
+        }
       }
     }
   }
 
   async get<T = string>(key: string): Promise<T | null> {
-    const val = await this.getReadyClient().get(key);
+    const val = await mapRedisError(this.getReadyClient().get(key));
     if (!val) return null;
     return this.deserialize<T>(val);
   }
 
   async getAndDelete<T = string>(key: string): Promise<T | null> {
-    const val = await this.getReadyClient().getDel(key);
+    const val = await mapRedisError(this.getReadyClient().getDel(key));
     if (!val) return null;
     return this.deserialize<T>(val);
+  }
+
+  async move<T = string>(sourceKey: string, destinationKey: string): Promise<T | null> {
+    const value = await mapRedisError(this.getReadyClient().eval(
+      'local value = redis.call("GET", KEYS[1]); if not value then return false end; if KEYS[1] ~= KEYS[2] then redis.call("RENAME", KEYS[1], KEYS[2]) end; return value',
+      { keys: [sourceKey, destinationKey], arguments: [] },
+    ));
+    return typeof value === 'string' ? this.deserialize<T>(value) : null;
   }
 
   async set(key: string, value: unknown, ttlSeconds?: number): Promise<void> {
     const client = this.getReadyClient();
     const serialized = this.serialize(value);
     if (ttlSeconds && ttlSeconds > 0) {
-      await client.set(key, serialized, { EX: ttlSeconds });
+      await mapRedisError(client.set(key, serialized, { EX: ttlSeconds }));
     }
     else {
-      await client.set(key, serialized);
+      await mapRedisError(client.set(key, serialized));
     }
   }
 
   async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
-    const result = await this.getReadyClient().set(key, this.serialize(value), {
+    const result = await mapRedisError(this.getReadyClient().set(key, this.serialize(value), {
       EX: Math.max(1, ttlSeconds),
       NX: true,
-    });
+    }));
     return result === 'OK';
   }
 
+  async setIfValue(key: string, expectedValue: string, value: string, ttlSeconds: number): Promise<boolean> {
+    const result = await mapRedisError(this.getReadyClient().eval(
+      'if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3]) else return false end',
+      { keys: [key], arguments: [this.serialize(expectedValue), this.serialize(value), String(Math.max(1, ttlSeconds))] },
+    ));
+    return result === 'OK';
+  }
+
+  async setIfValues(operations: KvConditionalSet[]): Promise<boolean> {
+    if (operations.length === 0) return true;
+    const arguments_ = operations.flatMap(({ expectedValue, value, ttlSeconds }) => [
+      expectedValue === null ? 'missing' : 'value',
+      expectedValue === null ? '' : this.serialize(expectedValue),
+      this.serialize(value),
+      String(Math.max(1, ttlSeconds)),
+    ]);
+    const result = await mapRedisError(this.getReadyClient().eval(
+      SET_IF_VALUES_SCRIPT,
+      { keys: operations.map(({ key }) => key), arguments: arguments_ },
+    ));
+    return result === 1;
+  }
+
   async setOrThrow(key: string, value: string, ttlSeconds?: number): Promise<void> {
-    const result = await this.getReadyClient().set(key, this.serialize(value), {
+    const result = await mapRedisError(this.getReadyClient().set(key, this.serialize(value), {
       ...(ttlSeconds && ttlSeconds > 0 ? { EX: ttlSeconds } : {}),
       NX: true,
-    });
+    }));
     if (result !== 'OK') {
       throw new ApplicationError({ code: 'CONFLICT', status: HttpStatus.CONFLICT });
     }
   }
 
   async del(key: string): Promise<void> {
-    await this.getReadyClient().del(key);
+    await mapRedisError(this.getReadyClient().del(key));
   }
 
   async delIfValue(key: string, value: string): Promise<boolean> {
-    const result = await this.getReadyClient().eval(
+    const result = await mapRedisError(this.getReadyClient().eval(
       'if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end',
       { keys: [key], arguments: [this.serialize(value)] },
-    );
+    ));
     return result === 1;
   }
 
   async increment(key: string): Promise<number> {
-    return this.getReadyClient().incr(key);
+    return mapRedisError(this.getReadyClient().incr(key));
   }
 
   async expire(key: string, ttlSeconds: number): Promise<boolean> {
-    return (await this.getReadyClient().expire(key, Math.max(1, ttlSeconds))) === 1;
+    return (await mapRedisError(this.getReadyClient().expire(key, Math.max(1, ttlSeconds)))) === 1;
   }
 
   async getTtlSeconds(key: string): Promise<number | null> {
-    const ttl = await this.getReadyClient().ttl(key);
+    const ttl = await mapRedisError(this.getReadyClient().ttl(key));
     return ttl < 0 ? null : ttl;
   }
 
   async incrementWithBlock(counterKey: string, blockKey: string, ttlMilliseconds: number, limit: number, blockDurationMilliseconds: number): Promise<IncrementWithBlockResult> {
-    const result = await this.getReadyClient().eval(INCREMENT_WITH_BLOCK_SCRIPT, {
+    const result = await mapRedisError(this.getReadyClient().eval(INCREMENT_WITH_BLOCK_SCRIPT, {
       keys: [counterKey, blockKey],
       arguments: [String(Math.max(1, Math.floor(ttlMilliseconds))), String(limit), String(Math.max(1, Math.floor(blockDurationMilliseconds)))],
-    }) as number[];
+    })) as number[];
     return {
       value: Number(result[0]),
       remainingTtlMilliseconds: Number(result[1]),
@@ -161,24 +239,42 @@ export class RedisAdapter implements KvAdapter, OnModuleInit, OnModuleDestroy {
   }
 
   async exists(key: string): Promise<boolean> {
-    const count = await this.getReadyClient().exists(key);
+    const count = await mapRedisError(this.getReadyClient().exists(key));
     return count > 0;
   }
 
   async hSet(key: string, fieldOrRecord: string | Record<string, string>, value?: string): Promise<number> {
     const client = this.getReadyClient();
     if (typeof fieldOrRecord === 'object') {
-      return client.hSet(key, fieldOrRecord);
+      return mapRedisError(client.hSet(key, fieldOrRecord));
     }
-    return client.hSet(key, fieldOrRecord, value ?? '');
+    return mapRedisError(client.hSet(key, fieldOrRecord, value ?? ''));
+  }
+
+  async hSetAndExtendTtl(key: string, field: string, value: string, ttlSeconds: number): Promise<number> {
+    const added = await mapRedisError(this.getReadyClient().eval(HASH_SET_WITH_TTL_SCRIPT, {
+      keys: [key],
+      arguments: [field, value, String(Math.max(1, Math.floor(ttlSeconds)))],
+    }));
+    return Number(added);
   }
 
   async hGetAll(key: string): Promise<Record<string, string>> {
-    return this.getReadyClient().hGetAll(key);
+    return mapRedisError(this.getReadyClient().hGetAll(key));
   }
 
   async hDel(key: string, field: string): Promise<void> {
-    await this.getReadyClient().hDel(key, field);
+    await mapRedisError(this.getReadyClient().hDel(key, field));
+  }
+
+  async hDelIfKeyValue(key: string, field: string, conditionKey: string, expectedValue: string | null): Promise<boolean> {
+    const expectedMarker = expectedValue === null ? 'missing' : 'value';
+    const expectedSerialized = expectedValue === null ? '' : this.serialize(expectedValue);
+    const result = await mapRedisError(this.getReadyClient().eval(HASH_DELETE_IF_KEY_VALUE_SCRIPT, {
+      keys: [key, conditionKey],
+      arguments: [expectedMarker, expectedSerialized, field],
+    }));
+    return Number(result) === 1;
   }
 
   async ping(): Promise<boolean> {
@@ -211,4 +307,53 @@ export class RedisAdapter implements KvAdapter, OnModuleInit, OnModuleDestroy {
     }
     return client;
   }
+}
+
+function errorType(error: unknown): string {
+  return error instanceof Error ? error.name : 'UnknownError';
+}
+
+function mapRedisError<T>(operation: Promise<T>): Promise<T> {
+  return operation.catch((error: unknown) => {
+    if (isRedisUnavailableError(error)) {
+      throw ApplicationError.from(error, {
+        code: 'INTERNAL_SERVICE_UNAVAILABLE',
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+      });
+    }
+    throw error;
+  });
+}
+
+function isRedisUnavailableError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (/\bOOM\b|used memory.*maxmemory/i.test(error.message)) return true;
+  if (/^(LOADING|MASTERDOWN|CLUSTERDOWN|TRYAGAIN)\b/i.test(error.message)) return true;
+
+  const errorCode = 'code' in error && typeof error.code === 'string' ? error.code : '';
+  return [
+    'AbortError',
+    'ClientClosedError',
+    'ClientOfflineError',
+    'CommandTimeoutDuringMaintenanceError',
+    'ConnectionTimeoutError',
+    'ReconnectStrategyError',
+    'RootNodesUnavailableError',
+    'SocketClosedUnexpectedlyError',
+    'SocketTimeoutDuringMaintenanceError',
+    'SocketTimeoutError',
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'ETIMEDOUT',
+    'EPIPE',
+  ].includes(error.name) || [
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'ETIMEDOUT',
+    'EPIPE',
+  ].includes(errorCode);
 }

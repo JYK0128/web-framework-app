@@ -1,5 +1,5 @@
 import { z } from '@pkg/shared/common';
-import { Button, FormLayout, Modal, type ModalComponentProps, Skeleton, useAppForm } from '@pkg/web-core/ui';
+import { Button, FormLayout, Modal, type ModalComponentProps, runAsyncAction, Skeleton, useAppForm } from '@pkg/web-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
@@ -69,7 +69,7 @@ export function SupportRoomDetailModal({ room, open, onOpenChange }: SupportRoom
               <Modal.Title>{currentRoom?.title ?? '새 상담'}</Modal.Title>
               <Modal.Description>{currentRoom?.status === 'closed' ? '종료된 상담' : '궁금한 점을 남기면 상담원이 도와드립니다.'}</Modal.Description>
             </div>
-            {currentRoom && !isClosed && <Button type="button" variant="outline" size="sm" disabled={update.isPending} onClick={() => void closeRoom()}>상담 종료</Button>}
+            {currentRoom && !isClosed && <Button type="button" variant="outline" size="sm" disabled={update.isPending} onClick={() => runAsyncAction(closeRoom)}>상담 종료</Button>}
           </div>
         </Modal.Header>
         <Modal.Body className="scroll-y">
@@ -97,7 +97,7 @@ export function SupportRoomDetailModal({ room, open, onOpenChange }: SupportRoom
           <form.AppForm>
             <FormLayout
               id="support-room-message-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="
                 grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end
                 gap-2

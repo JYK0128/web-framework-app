@@ -22,7 +22,7 @@ export class GetSystemConfigHandler implements IQueryHandler<GetSystemConfigQuer
     return GetSystemConfigResponseDto.parse({
       notification: config.notification,
       oauth: config.oauth,
-      webhook: AdminWebhookConfigResponseDto.parse(systemConfig.webhook),
+      webhook: AdminWebhookConfigResponseDto.parseConfig(systemConfig.webhook),
       adminEmail: AdminEmailConfigResponseDto.parseValue(systemConfig.adminEmail),
       faqAi: config.faqAi,
     });

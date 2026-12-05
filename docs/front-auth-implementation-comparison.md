@@ -1,76 +1,62 @@
-# Admin / Service 프론트 인증 구현 비교
+# Admin / Service 프론트 인증 구조
 
-작성일: 2026-10-06
+작성일: 2026-11-06
 
-이 문서는 `apps/admin-web`과 `apps/service-web`의 현재 인증 구현을 비교한다. 공통 인증 정책은 `packages/shared`의 파일 설정으로 공유하며, Admin과 Service는 별도 설정을 사용한다.
+두 웹 앱은 같은 BFF 인증 구조를 사용한다. 브라우저 JavaScript는 API access/refresh token을 보관하지 않는다. 웹 세션 쿠키는 TanStack Start 서버가 암호화해 발급하는 HttpOnly 쿠키이며, 쿠키 안의 토큰은 서버 측 `/api/**` 프록시가 API 요청에만 사용한다.
 
-## 구현 비교
+## 구성
 
 | 항목 | Admin | Service |
 | --- | --- | --- |
-| Access token 저장 | Jotai 메모리 store | Jotai 메모리 store |
-| Refresh token 저장 | API가 관리하는 HttpOnly 쿠키 | API가 관리하는 HttpOnly 쿠키 |
-| 초기 사용자 확인 | 루트 `beforeLoad`에서 `/auth/me` 조회 | 루트 `beforeLoad`에서 `/auth/me` 조회 |
-| `me` 캐시 stale time | 30초 | 30초 |
-| 로그인·2FA 응답 토큰 처리 | Axios가 access token을 Jotai에 기록 | Axios가 access token을 Jotai에 기록 |
-| 로그아웃 처리 | Axios가 Jotai 토큰을 비움 | Axios가 Jotai 토큰을 비움 |
-| 브라우저 401 처리 | refresh 후 원 요청 1회 재시도 | refresh 후 원 요청 1회 재시도 |
-| 동시 refresh 처리 | 탭 내 `browserRefresh.refreshPromise` 공유 | 탭 내 `browserRefresh.refreshPromise` 공유 |
-| SSR 인증 순서 | refresh → me → 약관 | refresh → me → 약관 |
-| SSR 토큰 전달 | access token은 서버 내부에서만 사용, Set-Cookie 전달 | access token은 서버 내부에서만 사용, Set-Cookie 전달 |
-| 보호 라우트 | `_protected` `beforeLoad` | `_protected` `beforeLoad` |
-| 정책 설정 소스 | `ADMIN_AUTH_POLICY_CONFIG` in `@pkg/shared/auth` | `SERVICE_AUTH_POLICY_CONFIG` in `@pkg/shared/auth` |
-| Credential 인증 | `credentialAvailable: true` | `credentialAvailable: true` |
-| OAuth 인증 | `oauthAvailable: false` | `oauthAvailable: true` |
-| 프론트 인증 정책 조회 | API 호출 없이 shared 파일 설정 사용 | API 호출 없이 shared 파일 설정 사용 |
-| API 인증 정책 | Admin API도 Admin shared 설정 사용 | Service API도 Service shared 설정 사용 |
-| 프로필 약관 동의 목록 | 필수 인증 조건 충족 후 조회 | 필수 인증 조건 충족 후 조회 |
-| 이메일 인증 필수 여부 | `false` | `true` |
-| 필수 약관 API | `/terms/agreements` | `/service-terms/agreements` |
-| callback 기본 목적지 | `/profile` | `/` |
+| 브라우저 API 요청 | 같은 origin의 `/api/**` | 같은 origin의 `/api/**` |
+| 브라우저 인증 저장소 | 암호화 HttpOnly 세션 쿠키 | 암호화 HttpOnly 세션 쿠키 |
+| API access/refresh token 접근 | 웹 서버 내부만 | 웹 서버 내부만 |
+| 사용자 인증 | Admin API Passport JWT | Service API Passport JWT |
+| refresh token 저장 | 해당 API Redis 토큰 저장소 | 해당 API Redis 토큰 저장소 |
+| refresh 동시 요청 | 웹 BFF 프로세스 안에서 회전 요청 병합 | 웹 BFF 프로세스 안에서 회전 요청 병합 |
+| 권한 정책 | Admin API의 `ADMIN_AUTH_POLICY_CONFIG` | Service API의 `SERVICE_AUTH_POLICY_CONFIG` |
 
-표에서 값이 같은 행은 두 앱에 동일하게 구현되어 있다. 인증 정책 값은 앱별로 다르며, 프론트와 대응 API가 같은 shared 설정 파일을 직접 참조한다.
+각 API는 자체 사용자 DB와 JWT issuer/audience를 사용한다. Passport 전략은 JWT의 서명·issuer·audience·만료를 확인한 뒤 사용자를 다시 읽어 현재 역할, 권한, 계정 상태와 인증 정책을 구성한다. 권한은 JWT 안의 복사본을 기준으로 인가하지 않는다.
 
-## 공통 브라우저 인증 흐름
+## 브라우저 로그인과 API 요청
 
-루트 라우트의 `beforeLoad`가 `getAuthContext(queryClient)`를 호출한다. 브라우저에서는 React Query로 `/api/v1/auth/me`를 조회하고, 성공한 사용자 정보를 라우터 context와 Query Cache에 둔다. `me` 조회의 stale time은 30초다. 401이면 메모리 access token을 비우고 비로그인 context를 반환한다.
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant W as TanStack Start BFF
+    participant A as Admin/Service API
+    participant R as Redis
+    B->>W: POST /api/v1/auth/login
+    W->>A: 로그인 요청
+    A->>R: refresh token family 저장
+    A-->>W: access token + refresh token
+    W->>W: 토큰을 암호화 HttpOnly 세션 쿠키에 저장
+    W-->>B: 로그인 응답(토큰 제거) + 세션 쿠키
+    B->>W: GET /api/** (세션 쿠키 자동 전송)
+    W->>W: 쿠키 복호화, Origin 검사, 허용 헤더만 선택
+    W->>A: Authorization: Bearer <access token>
+    A-->>W: API 응답
+    W-->>B: 토큰이 없는 API 응답
+```
 
-로그인 화면은 생성된 로그인 mutation을 호출한다. Axios 응답 인터셉터는 로그인, 2FA 로그인, refresh 응답에서 `data.accessToken`을 찾아 Jotai store에 기록한다. 로그아웃 응답에서는 store를 비운다. 토큰은 메모리에만 저장되며 서버에서는 읽거나 쓰지 않는다.
+BFF는 변경 요청에서 설정된 공개 origin을 검사하고, 브라우저의 `Authorization`, `Cookie`, 전달 헤더를 API로 넘기지 않는다. 요청 본문은 2 MiB까지 허용한다. 로그인, 2FA 로그인, OAuth callback 응답에서는 access/refresh token 필드를 브라우저 응답에서 제거한다. 로그아웃은 세션 쿠키를 지우고 현재 refresh-token family를 폐기한다.
 
-Axios 요청 인터셉터는 현재 access token을 `Authorization: Bearer ...`로 추가한다. 로그인·2FA 로그인·refresh·logout 요청은 자동 refresh에서 제외된다. 나머지 요청이 401을 받으면 `/auth/refresh`를 호출하고 원 요청을 한 번 재시도한다. 동시에 발생한 401은 같은 브라우저 탭 안에서 `browserRefresh.refreshPromise`를 공유한다. refresh가 401이면 메모리 토큰을 비운다.
+일반 API가 401을 반환하면 BFF가 refresh endpoint를 한 번 호출해 토큰을 회전하고 원 요청을 한 번 재시도한다. 같은 BFF 프로세스 안의 요청은 하나의 Promise를 공유하며, API는 Redis 잠금으로 여러 API 인스턴스의 동시 회전을 조정한다. BFF는 서명된 익명 클라이언트 ID를 refresh 요청에 전달하고, API는 잠금 경합 중이거나 완료 후 30초 이내에 같은 클라이언트 ID로 들어온 요청에만 바로 다음 토큰을 공유한다. 서명이 없거나 ID가 다른 재사용 요청은 refresh-token reuse로 판단해 family 전체를 폐기한다.
 
-## 공통 SSR 인증 흐름
+## SSR과 SSE
 
-서버 렌더링에서는 `getServerAuth()`가 현재 요청의 쿠키와 요청 정보를 전달해 API를 호출한다. 순서는 `refresh` → `me` → 필수 약관 조회다. 정책은 API에서 조회하지 않고 해당 앱의 shared 파일 설정을 사용한다. refresh 응답의 access token은 서버 함수 안에서만 사용하고, `Set-Cookie`는 Start 응답에 전달한다. 인증 요청 중 401이면 `{ user: null }`을 반환하며, 그 밖의 실패는 요청 오류로 전파한다.
+SSR 및 브라우저의 `/api/**` 요청은 같은 세션 쿠키를 사용한다. access/refresh token은 React Query, Axios, Jotai 또는 브라우저 코드에 넣지 않는다.
 
-SSR access token은 브라우저 Jotai store로 전달되지 않는다. hydration 뒤 브라우저가 `me`를 조회하고, 필요한 경우 브라우저 Axios가 refresh를 수행해 메모리 토큰을 설정한다.
+알림 SSE는 BFF가 API로 전달한다. 스트림은 최대 60초 또는 access token 만료 직전에 종료한다. 웹 클라이언트는 지수 backoff로 다시 연결하고, 각 연결에서 API가 사용자와 현재 권한을 다시 확인한다. API가 204, 401 또는 403을 반환하면 자동 재연결하지 않는다.
 
-## 공통 보호 라우트와 온보딩
+## Support Socket.IO
 
-`_protected` 라우트는 root context에 `user`가 없으면 로그인으로 보낸다. 사용자가 있으면 필수 약관을 조회하고 해당 앱의 shared 인증 정책으로 온보딩 목적지를 계산한다. 검사 중 브라우저 API가 401을 반환하면 메모리 토큰과 `me` Query Cache를 비우고 로그인으로 보낸다. 온보딩을 완료하면 원래 callback으로 돌아간다.
+웹 BFF는 WebSocket Upgrade를 전달하지 않으므로 Support Socket.IO는 HTTP polling transport를 사용한다. 먼저 로그인한 브라우저가 `POST /api/v1/auth/socket-token`을 호출한다. 이 API는 `support.read` 권한을 검사하고 60초 유효한 `tokenUse=socket` JWT를 발급한다. Gateway guard는 각 메시지에서 socket ticket과 현재 사용자를 검증하고, ticket 만료 시 연결을 끊는다. 클라이언트는 새 ticket으로 재연결한다.
 
-공통 온보딩 조건은 약관 동의, 비밀번호 정책, 2FA 및 전화번호 인증 상태다. callback이 외부 주소이거나 로그인·onboarding 경로라면 표에 적힌 앱별 기본 목적지로 보낸다.
+## 구현 위치
 
-프로필에서 약관 목록을 조회할 때도 shared 인증 정책의 필수 2FA·전화번호 인증 조건을 적용한다. 필수 조건을 만족하지 못하면 목록 요청을 보류한다. 두 프론트 모두 정책 API를 호출하지.
-
-정책 전달용 `GET /auth/policy` 경로는 제거했다. 인증 정책은 `packages/shared/src/auth/admin-policy.ts`와 `service-policy.ts`로 나뉘어 있으며, 각 프론트와 대응 API가 해당 객체를 직접 import한다. Admin은 이메일 인증을 필수로 하지 않고 Service는 필수로 한다. 런타임 DB 설정이 아니라 빌드 시 공유되는 코드 설정이다.
-
-프론트에서 시스템 설정도 별도 API로 읽는다. Admin 웹의 시스템 설정 화면은 권한이 필요한 `GET /api/v1/system-config`로 이메일·웹훅·OAuth 및 서비스 전달 설정을 조회한다. Admin 웹의 서비스 설정 화면은 추가로 `GET /api/v1/service-config`를 사용한다. Service 웹은 운영 안내와 점검 화면에서 공개 `GET /api/v1/service-configs`를 읽고 60초마다 갱신한다. 이 설정 API들은 런타임 서비스 설정용이고, shared 파일의 인증 정책과는 별개다.
-
-## 구조상 유의할 점
-
-- 새 탭이나 새로고침 뒤에는 메모리 토큰이 없으므로 `me`를 다시 조회하고 필요하면 refresh한다.
-- 브라우저 refresh 단일화는 탭별로 동작한다. 탭 간 refresh 요청은 함께 묶이지 않는다.
-- SSR refresh와 브라우저 refresh는 서로 다른 요청이다. SSR이 회전시킨 쿠키가 브라우저에 전달되는 시점과 브라우저 인증 요청이 겹칠 수 있으므로, 쿠키 회전과 동시 요청 동작을 운영 환경에서 확인해야 한다.
-- 두 앱은 Axios와 SSR 인증 코드를 각각 복제해 두고 있다. 공통 인증 동작을 바꾸면 양쪽 구현을 같이 수정해야 한다.
-- `beforeLoad`는 프론트 라우팅을 제어한다. 실제 접근 권한은 API가 요청마다 검사한다.
-
-## 코드 위치
-
-Admin 경로를 대표 위치로 적었다. Service에는 같은 상대 경로에 대응 구현이 있다.
-
-- 루트 인증 context: [core/isomorphic/auth.ts](../apps/admin-web/src/core/isomorphic/auth.ts)
-- SSR refresh와 사용자 조회: [core/server/auth.ts](../apps/admin-web/src/core/server/auth.ts)
-- 보호 라우트와 온보딩: [routes/_protected/route.tsx](../apps/admin-web/src/routes/_protected/route.tsx)
-- 브라우저 refresh와 401 재시도: [lib/axios.ts](../apps/admin-web/src/lib/axios.ts)
-- 메모리 토큰 저장소: [store/token.ts](../apps/admin-web/src/store/token.ts)
+- 웹 BFF 세션 및 API 프록시: [`packages/web-core/src/runtime/server/session.ts`](../packages/web-core/src/runtime/server/session.ts), [`session-proxy.ts`](../packages/web-core/src/runtime/server/session-proxy.ts)
+- Passport JWT 인증 및 현재 사용자 확인: [`packages/server-core/src/core/auth/user/user-auth.guard.ts`](../packages/server-core/src/core/auth/user/user-auth.guard.ts), [`user-jwt.strategy.ts`](../packages/server-core/src/core/auth/user/adapters/user-jwt.strategy.ts)
+- Redis refresh-token rotation: [`packages/server-core/src/core/auth/stores/redis-token.store.ts`](../packages/server-core/src/core/auth/stores/redis-token.store.ts)
+- SSE 재연결: [`packages/web-core/src/hooks/use-sse.ts`](../packages/web-core/src/hooks/use-sse.ts)
+- Socket ticket 발급: 각 API의 `modules/auth/session/socket-token.handler.ts`

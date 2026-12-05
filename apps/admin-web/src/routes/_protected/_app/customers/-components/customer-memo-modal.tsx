@@ -38,7 +38,7 @@ export function CustomerMemoModal({ customerId, canUpdate, open, onOpenChange, c
         </Modal.Header>
         <form.AppForm>
           <FormLayout
-            onSubmit={() => void form.handleSubmit()}
+            onSubmit={() => form.handleSubmit()}
             className="grid gap-4 py-2"
           >
             <form.AppField name="memo">

@@ -47,7 +47,7 @@ export function NoticeEditorModal({ notice, readOnly = false, open, onOpenChange
           <Modal.Body className="scroll-y">
             <FormLayout
               id="notice-editor-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-5 py-2 pr-1"
             >
               <form.AppField name="title">{(field) => <field.Input label="제목" placeholder="제목을 입력해 주세요." disabled={readOnly} required />}</form.AppField>

@@ -6,7 +6,7 @@
 | --- | --- |
 | `modules/` | 회원 가입·탈퇴, 로그인 허용, 수신자·내용, 미응답 판단 등 업무 정책 |
 | `infra/auth/user/` | 사용자 인증 서비스·정책, JWT·토큰·세션 구현 |
-| `infra/auth/machine/` | 서비스 간 인증·통신 및 JWT/API Key 구현 |
+| `infra/auth/machine/` | 서비스 간 단기 JWT 인증과 내부 통신 |
 | `infra/notification/` | 메시지 발송 서비스·템플릿과 SMTP·SMS·Push·Messenger·Webhook 어댑터 |
 | `infra/identity/` | 본인인증 처리와 PortOne 어댑터 |
 | `infra/alert/` | 운영 알림 처리와 Slack·Discord·Teams·ChannelTalk 어댑터 |
@@ -23,7 +23,7 @@
 
 ## 사용과 동작
 
-사용자 인증은 기존 `USER_AUTH_SERVICE` 토큰을 사용한다. JWT claim·refresh token 회전·세션 TTL·Machine Auth 계약은 유지한다. OAuth 로그인·계정 복구 등 계정 업무는 `modules/auth`에 둔다.
+사용자 인증은 `USER_AUTH_SERVICE`와 Passport JWT 전략을 사용한다. API는 Redis refresh-token family를 회전하고, 웹 세션 쿠키와 브라우저 API 프록시는 `packages/web-core`의 BFF가 담당한다. JWT 권한·계정 상태는 매 요청 현재 사용자 정보로 구성한다. Machine Auth 계약은 별도 유지하며 OAuth 로그인·계정 복구 등 계정 업무는 `modules/auth`에 둔다. 상세한 웹 로그인·요청 흐름은 [Admin / Service 프론트 인증 구조](./front-auth-implementation-comparison.md)를 참고한다.
 
 알림 메시지는 `MessageService.send`로 발송한다. 발송 설정은 기능에서 조회·복호화해 전달한다. `variables`를 명시했을 때만 `{{name}}` 변수를 치환하며 누락된 변수는 오류다. 변수 인자가 없으면 원문을 그대로 전송한다. Webhook은 Slack·Discord·ChannelTalk·Teams 형식 구성과 직접 작성한 payload를 지원한다. 발송 결과를 반환하고 인증 링크 폐기 같은 업무 처리는 기능에서 담당한다. 발송 서비스와 채널 어댑터는 `infra/notification/`에 함께 둔다.
 

@@ -89,7 +89,7 @@ export function QnaEditorModal({ qna, readOnly = false, open, onOpenChange, clos
               </section>
               <FormLayout
                 id="qna-editor-form"
-                onSubmit={() => void form.handleSubmit()}
+                onSubmit={() => form.handleSubmit()}
                 className="grid gap-4"
               >
                 <div className="

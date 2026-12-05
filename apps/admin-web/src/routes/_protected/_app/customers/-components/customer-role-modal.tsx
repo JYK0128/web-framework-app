@@ -56,7 +56,7 @@ export function CustomerRoleModal({ customer, open, onOpenChange, close, onChang
         </Modal.Header>
         <form.AppForm>
           <FormLayout
-            onSubmit={() => void form.handleSubmit()}
+            onSubmit={() => form.handleSubmit()}
             className="
               grid grid-rows-[minmax(0,1fr)_auto] overflow-hidden gap-4
             "

@@ -3,6 +3,9 @@ import type { Type } from '@nestjs/common';
 
 import type { BaseDto } from '../../base/base.dto';
 
+export const MAX_QUERY_LIMIT = 100;
+export const MAX_QUERY_PAGE = 10_000;
+
 export type QueryOptions<TEntity extends object> = {
   where: ObjectQuery<TEntity>
   orderBy?: QueryOrderMap<TEntity> | QueryOrderMap<TEntity>[]

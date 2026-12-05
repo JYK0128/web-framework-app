@@ -11,7 +11,12 @@ export class CreateOAuthIconPresignedUrlHandler implements ICommandHandler<Creat
   constructor(private readonly internalClient: InternalClient) {}
 
   async execute(command: CreateOAuthIconPresignedUrlCommand): Promise<CreateOAuthIconPresignedUrlResponseDto> {
-    const result = await this.internalClient.fetch<CreateOAuthIconPresignedUrlResponseDto>('/internal/system-config/oauth-icons/presigned-url', { method: 'POST', body: command.input });
-    return CreateOAuthIconPresignedUrlResponseDto.parse({ ...result, uploadUrl: `/api/v1/uploads/oauth-icons/${result.fileUrl.split('/').pop()}` });
+    const result = await this.internalClient.fetch<{ filename: string, fileUrl: string, uploadId: string, expiresInSeconds: number }>('/internal/system-config/oauth-icons/presigned-url', { method: 'POST', body: command.input });
+    return CreateOAuthIconPresignedUrlResponseDto.parse({
+      ...result,
+      uploadUrl: `/api/v1/uploads/oauth-icons/${result.filename}`,
+      method: 'PUT',
+      fields: {},
+    });
   }
 }

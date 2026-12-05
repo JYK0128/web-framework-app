@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ApplicationError, TimeUtil } from '@pkg/shared/common';
-import axios from 'axios';
 
+import { createExternalHttpClient } from '#http/external-http-client';
 import type { AlimtalkMessageDto } from '#notification/dto/alimtalk-message.dto';
 import type { MessengerConfigDto } from '#notification/dto/messenger-config.dto';
 import { type MessengerMessage, NOTIFICATION_MODULE_OPTIONS, type NotificationModuleOptions } from '#notification/notification.interface';
@@ -21,7 +21,7 @@ export class MessengerAdapter {
     }
   }
 
-  private readonly client = axios.create({ validateStatus: () => true });
+  private readonly client = createExternalHttpClient();
 
   constructor(
     private readonly alimtalk: AlimtalkAdapter,

@@ -1,20 +1,24 @@
 import { existsSync } from 'node:fs';
 
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { fromIni } from '@aws-sdk/credential-provider-ini';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Inject, Injectable } from '@nestjs/common';
-import { type FileStorageAdapter, type PresignedUploadUrlResult, type SaveFileResult } from '@pkg/server-core/file-storage';
+import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { type FileStorageAdapter, type SaveFileResult } from '@pkg/server-core/file-storage';
 import { ApplicationError } from '@pkg/shared/common';
 
+import { readStream } from '#file-storage/read-stream';
+import { createStorageKey, encodeStorageKey } from '#file-storage/storage-key';
+
 export const S3_FILE_STORAGE_OPTIONS = Symbol('S3_FILE_STORAGE_OPTIONS');
+const S3_CONNECTION_TIMEOUT_MILLISECONDS = 5_000;
+const S3_REQUEST_TIMEOUT_MILLISECONDS = 15_000;
 
 interface S3StorageOptions {
   bucket: string
   region: string
   endpoint?: string
-  awsConfigFile: string
-  awsProfile: string
+  awsConfigFile?: string
+  awsProfile?: string
 }
 
 export interface S3FileStorageOptions {
@@ -27,19 +31,27 @@ export interface S3FileStorageOptions {
 
 /** S3 설정은 실제 접근 시점에 검증한다. */
 @Injectable()
-export class S3StorageAdapter implements FileStorageAdapter {
+export class S3StorageAdapter implements FileStorageAdapter, OnModuleDestroy {
   readonly name = 's3';
+  private client?: S3Client;
+
   constructor(@Inject(S3_FILE_STORAGE_OPTIONS) private readonly s3Config: S3FileStorageOptions) {}
 
-  async saveFile(subDir: string, filename: string, buffer: Buffer): Promise<SaveFileResult> {
+  onModuleDestroy(): void {
+    this.client?.destroy();
+    this.client = undefined;
+  }
+
+  async saveFile(subDir: string, filename: string, buffer: Buffer, contentType?: string): Promise<SaveFileResult> {
     const config = this.ensureConfig();
-    const key = this.buildKey(subDir, filename);
+    const key = createStorageKey(subDir, filename);
 
     try {
       await this.createClient(config).send(new PutObjectCommand({
         Bucket: config.bucket,
         Key: key,
         Body: buffer,
+        ...(contentType ? { ContentType: contentType } : {}),
       }));
 
       return { filePath: key, url: this.getPublicUrl(subDir, filename) };
@@ -49,17 +61,32 @@ export class S3StorageAdapter implements FileStorageAdapter {
     }
   }
 
-  async readFile(subDir: string, filename: string): Promise<Buffer> {
+  async deleteFile(subDir: string, filename: string): Promise<void> {
     const config = this.ensureConfig();
-    const key = this.buildKey(subDir, filename);
+    const key = createStorageKey(subDir, filename);
+    try {
+      await this.createClient(config).send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+    }
+    catch (error) {
+      throw ApplicationError.from(error, { code: 'STORAGE_DELETE_ERROR', status: 502 });
+    }
+  }
+
+  async readFile(subDir: string, filename: string, maxBytes?: number): Promise<Buffer> {
+    const config = this.ensureConfig();
+    const key = createStorageKey(subDir, filename);
 
     try {
       const response = await this.createClient(config).send(new GetObjectCommand({
         Bucket: config.bucket,
         Key: key,
       }));
-      const body = await response.Body?.transformToByteArray();
-      return Buffer.from(body ?? new Uint8Array());
+      if (maxBytes !== undefined && response.ContentLength !== undefined && response.ContentLength > maxBytes) {
+        await response.Body?.transformToWebStream().cancel().catch(() => undefined);
+        throw new ApplicationError({ code: 'STORAGE_READ_ERROR', status: 502 });
+      }
+      if (!response.Body) return Buffer.alloc(0);
+      return await readStream(response.Body as AsyncIterable<Uint8Array>, maxBytes);
     }
     catch (error) {
       if (this.isMissingObjectError(error)) {
@@ -69,58 +96,30 @@ export class S3StorageAdapter implements FileStorageAdapter {
     }
   }
 
-  async getPresignedUploadUrl(
-    subDir: string,
-    filename: string,
-    contentType: string,
-    expiresInSeconds = 300,
-  ): Promise<PresignedUploadUrlResult> {
-    const config = this.ensureConfig();
-    const key = this.buildKey(subDir, filename);
-
-    try {
-      const uploadUrl = await getSignedUrl(
-        this.createClient(config),
-        new PutObjectCommand({ Bucket: config.bucket, Key: key, ContentType: contentType }),
-        { expiresIn: expiresInSeconds, signableHeaders: new Set(['content-type']) },
-      );
-
-      return {
-        uploadUrl,
-        fileUrl: this.getPublicUrl(subDir, filename),
-        expiresInSeconds,
-      };
-    }
-    catch (error) {
-      throw ApplicationError.from(error, { code: 'STORAGE_PRESIGN_ERROR', status: 502 });
-    }
-  }
-
   getPublicUrl(subDir: string, filename: string): string {
     const config = this.ensureConfig();
-    const key = this.buildKey(subDir, filename);
-    const region = config.region;
-    let protocol = 'https:';
-    let host: string;
-
+    const key = createStorageKey(subDir, filename);
     if (config.endpoint) {
       const endpoint = new URL(config.endpoint);
-      protocol = endpoint.protocol;
-      host = `${config.bucket}.${endpoint.host}`;
+      let basePath = endpoint.pathname;
+      while (basePath.endsWith('/')) basePath = basePath.slice(0, -1);
+      endpoint.pathname = `${basePath}/${encodeURIComponent(config.bucket)}/${encodeStorageKey(key)}`;
+      endpoint.search = '';
+      endpoint.hash = '';
+      return endpoint.toString();
     }
-    else if (region === 'us-east-1') {
+
+    const region = config.region;
+    let host: string;
+
+    if (region === 'us-east-1') {
       host = `${config.bucket}.s3.amazonaws.com`;
     }
     else {
       host = `${config.bucket}.s3.${region}.amazonaws.com`;
     }
 
-    return `${protocol}//${host}/${key}`;
-  }
-
-  private buildKey(subDir: string, filename: string): string {
-    const cleanSubDir = subDir.replace(/^\/|\/$/g, '');
-    return cleanSubDir ? `${cleanSubDir}/${filename}` : filename;
+    return `https://${host}/${encodeStorageKey(key)}`;
   }
 
   private isMissingObjectError(error: unknown): boolean {
@@ -132,12 +131,10 @@ export class S3StorageAdapter implements FileStorageAdapter {
 
   private ensureConfig(): S3StorageOptions {
     const { bucket, region, awsConfigFile, awsProfile } = this.s3Config;
-    if (!bucket || !region || !awsConfigFile || !awsProfile) {
+    if (!bucket || !region) {
       const missing = [
         !bucket && 'AWS_S3_BUCKET',
         !region && 'AWS_S3_REGION',
-        !awsConfigFile && 'AWS_CONFIG_FILE',
-        !awsProfile && 'AWS_PROFILE',
       ].filter(Boolean);
       throw new ApplicationError({
         code: 'S3_STORAGE_NOT_CONFIGURED',
@@ -146,22 +143,42 @@ export class S3StorageAdapter implements FileStorageAdapter {
       });
     }
 
-    if (!existsSync(awsConfigFile)) {
+    if (Boolean(awsConfigFile) !== Boolean(awsProfile)) {
       throw new ApplicationError({
         code: 'S3_STORAGE_NOT_CONFIGURED',
-        message: `AWS config file does not exist: ${awsConfigFile}`,
+        message: 'AWS_CONFIG_FILE and AWS_PROFILE must be configured together.',
         status: 503,
       });
     }
 
-    return { ...this.s3Config, bucket, region, awsConfigFile, awsProfile };
+    if (awsConfigFile && !existsSync(awsConfigFile)) {
+      throw new ApplicationError({
+        code: 'S3_STORAGE_NOT_CONFIGURED',
+        message: 'AWS config file does not exist',
+        status: 503,
+      });
+    }
+
+    return { ...this.s3Config, bucket, region };
   }
 
   private createClient(config: S3StorageOptions): S3Client {
-    return new S3Client({
+    if (this.client) return this.client;
+
+    this.client = new S3Client({
       region: config.region,
       endpoint: config.endpoint,
-      credentials: fromIni({ profile: config.awsProfile, filepath: config.awsConfigFile }),
+      forcePathStyle: Boolean(config.endpoint),
+      ...(config.awsConfigFile && config.awsProfile
+        ? { credentials: fromIni({ profile: config.awsProfile, filepath: config.awsConfigFile }) }
+        : {}),
+      requestHandler: {
+        connectionTimeout: S3_CONNECTION_TIMEOUT_MILLISECONDS,
+        requestTimeout: S3_REQUEST_TIMEOUT_MILLISECONDS,
+        socketTimeout: S3_REQUEST_TIMEOUT_MILLISECONDS,
+      },
     });
+
+    return this.client;
   }
 }

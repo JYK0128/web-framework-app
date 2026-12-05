@@ -1,8 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { NoStore, Public, SkipPasswordExpiry, SkipTwoFactorSetup, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
+import { createBodyIdentityRateLimitTracker } from '@pkg/server-core/http/rate-limit-tracker';
 
+import { env } from '~/env';
 import { DisableTwoFactorCommand } from '~/modules/auth/two-factor/disable-two-factor.command';
 import { DisableTwoFactorRequestDto } from '~/modules/auth/two-factor/disable-two-factor.request.dto';
 import { DisableTwoFactorResponseDto } from '~/modules/auth/two-factor/disable-two-factor.response.dto';
@@ -24,6 +27,7 @@ export class AuthTwoFactorController {
   constructor(private readonly commandBus: CommandBus) {}
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000, getTracker: createBodyIdentityRateLimitTracker(env.RATE_LIMIT_IDENTITY_KEY, 'two-factor-login', 'twoFactorChallengeToken') }, anonymousClient: { limit: 10, ttl: 60_000 } })
   @Post('login/2fa')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ operationId: 'AuthController_completeTwoFactorLogin_v1', summary: '2단계 인증 코드로 로그인 완료' })
@@ -60,7 +64,7 @@ export class AuthTwoFactorController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ operationId: 'AuthController_disableTwoFactor_v1', summary: '2단계 인증 끄기' })
   @SwaggerApiResponse(DisableTwoFactorResponseDto)
-  async disableTwoFactor(): Promise<DisableTwoFactorResponseDto> {
-    return this.commandBus.execute(new DisableTwoFactorCommand(new DisableTwoFactorRequestDto()));
+  async disableTwoFactor(@Body() dto: DisableTwoFactorRequestDto): Promise<DisableTwoFactorResponseDto> {
+    return this.commandBus.execute(new DisableTwoFactorCommand(dto));
   }
 }

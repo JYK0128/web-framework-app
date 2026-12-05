@@ -6,7 +6,7 @@ x-app-image: &app-image
 
 services:
   e2e-postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:0.8.7-pg17
     container_name: service-factory-apps-e2e-postgres
     environment:
       POSTGRES_USER: postgres
@@ -39,10 +39,13 @@ services:
       NODE_ENV: development
       PORT: 14000
       APP_SECRET: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
+      USER_JWT_SECRET: hG56TmQtmoiPa03Zj_yuRDtjP3ysm0lq6EqkForgnb8
+      MACHINE_JWT_SECRET: EJCXstXwhlat2mDrDFsLYb_NWXBmR6bBQfun0MZM0LQ
       DATABASE_URL: postgres://postgres:${E2E_POSTGRES_PASSWORD:?E2E_POSTGRES_PASSWORD is required}@e2e-postgres:5432/admin_db
       REDIS_URL: redis://e2e-redis:6379
       LOKI_URL: http://e2e-loki:3100
       PORTONE_API_SECRET: e2e-only-placeholder
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       SERVICE_API_URL: http://e2e-service-api:4000
       APP_BASE_URL: http://localhost:13100
     depends_on:
@@ -68,10 +71,13 @@ services:
       NODE_ENV: development
       PORT: 4000
       APP_SECRET: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
+      USER_JWT_SECRET: xF1cOAD8D7Vd0kLoUhDJG_JdXX0q9truRC9gc5LLy8o
+      MACHINE_JWT_SECRET: EJCXstXwhlat2mDrDFsLYb_NWXBmR6bBQfun0MZM0LQ
       DATABASE_URL: postgres://postgres:${E2E_POSTGRES_PASSWORD:?E2E_POSTGRES_PASSWORD is required}@e2e-postgres:5432/service_db
       REDIS_URL: redis://e2e-redis:6379
       LOKI_URL: http://e2e-loki:3100
       PORTONE_API_SECRET: e2e-only-placeholder
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       ADMIN_API_URL: http://e2e-admin-api:14000
       APP_BASE_URL: http://localhost:3100
     depends_on:
@@ -104,6 +110,7 @@ services:
       API_BASE_URL: http://e2e-admin-api:14000
       APP_BASE_URL: http://localhost:13100
       API_SPEC_URL: http://e2e-admin-api:14000/api/docs-json
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
     depends_on:
       e2e-admin-api:
         condition: service_healthy
@@ -122,6 +129,7 @@ services:
       APP_NAME: service
       API_BASE_URL: http://e2e-service-api:4000
       APP_BASE_URL: http://localhost:3300
+      BFF_CLIENT_ID_SECRET: local-bff-client-id-secret-change-me-2026
       VITE_ADMIN_WEB_URL: http://localhost:13100
       API_SPEC_URL: http://e2e-service-api:4000/api/docs-json
     depends_on:

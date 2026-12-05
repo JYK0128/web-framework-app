@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { SkipPasswordExpiry, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
+import { SkipPasswordExpiry, SkipPhoneVerification, SkipTwoFactorSetup, SwaggerApiResponse, UserAuth } from '@pkg/server-core/http/decorators';
 
 import { GetAgreementHistoryQuery } from '~/modules/term/agreement/get-agreement-history.query';
 import { GetAgreementHistoryRequestDto } from '~/modules/term/agreement/get-agreement-history.request.dto';
@@ -20,6 +20,8 @@ export class TermAgreementsController {
   constructor(private readonly queryBus: QueryBus, private readonly commandBus: CommandBus) {}
 
   @SkipPasswordExpiry()
+  @SkipPhoneVerification()
+  @SkipTwoFactorSetup()
   @Get('agreements')
   @ApiOperation({ summary: '약관 동의 목록 조회', operationId: 'TermsController_getAgreements_v1' })
   @SwaggerApiResponse(GetAgreementsResponseDto)
@@ -35,6 +37,8 @@ export class TermAgreementsController {
   }
 
   @SkipPasswordExpiry()
+  @SkipPhoneVerification()
+  @SkipTwoFactorSetup()
   @Post('agreements')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '약관 동의 저장', operationId: 'TermsController_setAgreements_v1' })

@@ -24,7 +24,14 @@ export class SupportRoomsController {
   @Get('rooms') @Permissions(AdminPermission.support.read) @SwaggerApiResponse(GetSupportRoomsResponseDto)
   async listRooms(@Query() query: GetSupportRoomsRequestDto): Promise<GetSupportRoomsResponseDto> {
     const result = await this.internalClient.fetch<GetSupportRoomsResponseDto>(`/internal/support/rooms?${this.params(query)}`);
-    return GetSupportRoomsResponseDto.parse({ ...result, items: result.items.map(maskRoom) });
+    return GetSupportRoomsResponseDto.parse({
+      items: result.items.map(maskRoom),
+      page: result.page,
+      totalPages: result.totalPages,
+      hasNextPage: result.hasNextPage,
+      hasPrevPage: result.hasPrevPage,
+      totalCount: result.totalCount,
+    });
   }
 
   @ApiOperation({ summary: '고객지원 상담방 개인정보 원문 목록 조회', operationId: 'SupportController_listRoomPii_v1' })

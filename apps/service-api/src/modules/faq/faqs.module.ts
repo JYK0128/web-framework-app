@@ -7,6 +7,7 @@ import { FaqChatHandler } from '~/modules/faq/faq-chat.handler';
 import { FaqChatService } from '~/modules/faq/faq-chat.service';
 import { FaqEmbeddingService } from '~/modules/faq/faq-embedding.service';
 import { FaqModelClient } from '~/modules/faq/faq-model.client';
+import { FaqRequestRateLimitGuard } from '~/modules/faq/faq-request-rate-limit.guard';
 import { FaqsController } from '~/modules/faq/faqs.controller';
 import { InternalFaqsController } from '~/modules/faq/faqs-internal.controller';
 import { GetFaqHandler } from '~/modules/faq/get-faq.handler';
@@ -18,6 +19,6 @@ import { SystemConfigsModule } from '~/modules/system-config/system-configs.modu
 @Module({
   imports: [CqrsModule, SystemConfigsModule],
   controllers: [FaqsController, InternalFaqsController],
-  providers: [FaqChatHandler, FaqChatService, FaqEmbeddingService, FaqModelClient, GetFaqHandler, GetFaqsHandler, GetInternalFaqsHandler, CreateFaqHandler, UpdateFaqHandler, DeleteFaqHandler],
+  providers: [FaqChatHandler, FaqRequestRateLimitGuard, FaqChatService, FaqEmbeddingService, FaqModelClient, GetFaqHandler, GetFaqsHandler, GetInternalFaqsHandler, CreateFaqHandler, UpdateFaqHandler, DeleteFaqHandler],
 })
 export class FaqsModule {}

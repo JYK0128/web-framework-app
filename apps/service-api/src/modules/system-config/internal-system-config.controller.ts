@@ -22,6 +22,12 @@ export class InternalSystemConfigController {
     return this.service.getResponse();
   }
 
+  @Get('oauth-authentication')
+  @NoStore()
+  getOAuthConfigForAuthentication(): Promise<Record<string, unknown>> {
+    return this.service.getOAuthConfigForAuthentication();
+  }
+
   @Patch()
   update(@Body() input: UpdateInternalSystemConfigsRequestDto): Promise<string[]> {
     return this.service.update(instanceToPlain(input));
@@ -60,6 +66,8 @@ export class InternalSystemConfigController {
     if (!cleanFilename || cleanFilename !== filename) throw new BadRequestException('유효하지 않은 파일명입니다.');
     const file = await this.service.getOAuthIcon(cleanFilename);
     response.setHeader('Content-Type', file.contentType);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Security-Policy', 'default-src \'none\'; sandbox');
     response.setHeader('Cache-Control', `public, max-age=${SERVICE_RUNTIME_CONFIG.staticAssetsCacheMaxAgeSeconds}`);
     response.send(file.buffer);
   }

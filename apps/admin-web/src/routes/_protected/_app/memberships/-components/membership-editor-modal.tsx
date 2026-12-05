@@ -90,7 +90,7 @@ export function MembershipEditor({ membership, open, onOpenChange, close }: Memb
         </Modal.Header>
         <form.AppForm>
           <FormLayout
-            onSubmit={() => void form.handleSubmit()}
+            onSubmit={() => form.handleSubmit()}
             className="grid gap-4 py-2"
           >
             <form.AppField name="code">{(field) => <field.Input label="멤버십 코드" disabled={Boolean(membership) || pending} placeholder="예: vip" required />}</form.AppField>

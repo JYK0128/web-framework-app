@@ -39,7 +39,7 @@ export function QnaCreateModal({ open, onOpenChange, close }: QnaCreateModalProp
           <Modal.Body className="scroll-y max-h-[calc(100vh-12rem)]">
             <FormLayout
               id="qna-create-form"
-              onSubmit={() => void form.handleSubmit()}
+              onSubmit={() => form.handleSubmit()}
               className="grid gap-4 py-2"
             >
               <form.AppField name="category">{(field) => <field.Select label="분류" options={categoryOptions} placeholder="분류를 선택해 주세요" required />}</form.AppField>

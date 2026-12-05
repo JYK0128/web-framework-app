@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '#.generated/shadcn/lib/utils';
 import { useI18n } from '#context/i18n';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '#ui';
+import { runAsyncAction } from '#ui/application/feedback';
 
 import { DataGridToolHeader } from './data-grid-tool-header';
 
@@ -96,9 +97,9 @@ export function DataGrid<TData>({ table, hideHeader = false, hasMore = false, on
 
     endRowIdRef.current = endRowId;
     setIsLoading(true);
-    void Promise.resolve()
+    runAsyncAction(() => Promise.resolve()
       .then(onScrollEnd)
-      .finally(() => setIsLoading(false));
+      .finally(() => setIsLoading(false)));
   }, [hasMore, isLoading, isNearEnd, onScrollEnd, rows]);
 
   return (

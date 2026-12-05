@@ -15,13 +15,15 @@
     "pull:admin-web": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml pull admin-web",
     "pull:service-api": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml pull service-api",
     "pull:service-web": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml pull service-web",
+    "migrate:admin-api": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml run --rm --no-deps --entrypoint dotenvx admin-api run -f /app/env/.env.prd -- ./node_modules/.bin/mikro-orm migration:up",
+    "migrate:service-api": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml run --rm --no-deps --entrypoint dotenvx service-api run -f /app/env/.env.prd -- ./node_modules/.bin/mikro-orm migration:up",
     "up:admin-api": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml up -d --no-deps admin-api",
     "up:admin-web": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml up -d --no-deps admin-web",
     "up:service-api": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml up -d --no-deps service-api",
     "up:service-web": "dotenvx run -f env/.env.keys -f env/.env.prd -- docker compose -f docker-compose.prd.yml up -d --no-deps service-web",
-    "deploy:admin-api": "pnpm pull:admin-api && pnpm up:admin-api",
+    "deploy:admin-api": "sh scripts/deploy-api.sh admin-api",
     "deploy:admin-web": "pnpm pull:admin-web && pnpm up:admin-web",
-    "deploy:service-api": "pnpm pull:service-api && pnpm up:service-api",
+    "deploy:service-api": "sh scripts/deploy-api.sh service-api",
     "deploy:service-web": "pnpm pull:service-web && pnpm up:service-web",
     "deploy:telemetry": "pnpm up:telemetry"
   }

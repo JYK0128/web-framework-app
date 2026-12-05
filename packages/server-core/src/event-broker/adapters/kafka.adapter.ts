@@ -4,6 +4,7 @@ import { ApplicationError } from '@pkg/shared/common';
 import { type Consumer, Kafka, type Producer, type SASLOptions } from 'kafkajs';
 
 import type { BrokerAdapter, BrokerConsumerOptions, BrokerListener } from '#event-broker/event-broker.interface';
+import { getBrokerEventName } from '#event-broker/event-name';
 
 export interface KafkaAdapterOptions {
   brokers: string[]
@@ -27,13 +28,26 @@ export class KafkaAdapter implements BrokerAdapter, OnModuleInit, OnModuleDestro
 
   async onModuleInit(): Promise<void> {
     this.kafka = new Kafka({ ...this.options, clientId: this.options.clientId ?? 'events' });
-    this.producer = this.kafka.producer();
-    await this.producer.connect();
+    const producer = this.kafka.producer();
+    try {
+      await producer.connect();
+      this.producer = producer;
+    }
+    catch (error) {
+      try {
+        await producer.disconnect();
+      }
+      catch (cleanupError) {
+        this.logger.error(`Kafka producer cleanup failed after connection failure. Type: ${errorType(cleanupError)}`);
+      }
+      this.kafka = undefined;
+      throw error;
+    }
   }
 
   async publish<T extends IEvent>(event: T): Promise<void> {
     if (!this.producer) throw new ApplicationError({ code: 'INTERNAL_SERVICE_UNAVAILABLE', status: HttpStatus.SERVICE_UNAVAILABLE });
-    await this.producer.send({ topic: `${this.options.topic ?? 'events'}.${event.constructor.name}`, acks: -1, messages: [{ value: JSON.stringify(event) }] });
+    await this.producer.send({ topic: `${this.options.topic ?? 'events'}.${getBrokerEventName(event)}`, acks: -1, messages: [{ value: JSON.stringify(event) }] });
   }
 
   async subscribe(eventName: string, listener: BrokerListener, options?: BrokerConsumerOptions): Promise<() => Promise<void>> {
@@ -62,7 +76,7 @@ export class KafkaAdapter implements BrokerAdapter, OnModuleInit, OnModuleDestro
         await consumer.disconnect();
       }
       catch (cleanupError) {
-        this.logger.error(`Kafka consumer cleanup failed: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+        this.logger.error(`Kafka consumer cleanup failed. Type: ${cleanupError instanceof Error ? cleanupError.name : 'UnknownError'}`);
       }
       throw error;
     }
@@ -72,10 +86,24 @@ export class KafkaAdapter implements BrokerAdapter, OnModuleInit, OnModuleDestro
   }
 
   async onModuleDestroy(): Promise<void> {
-    await Promise.all([...this.consumers].map((consumer) => consumer.disconnect()));
+    const consumers = [...this.consumers];
     this.consumers.clear();
-    await this.producer?.disconnect();
+    const results = await Promise.allSettled(consumers.map((consumer) => consumer.disconnect()));
+    for (const result of results) {
+      if (result.status === 'rejected') this.logger.error(`Kafka consumer cleanup failed. Type: ${errorType(result.reason)}`);
+    }
+    const producer = this.producer;
     this.producer = undefined;
     this.kafka = undefined;
+    try {
+      await producer?.disconnect();
+    }
+    catch (error) {
+      this.logger.error(`Kafka producer cleanup failed. Type: ${errorType(error)}`);
+    }
   }
+}
+
+function errorType(error: unknown): string {
+  return error instanceof Error ? error.name : 'UnknownError';
 }

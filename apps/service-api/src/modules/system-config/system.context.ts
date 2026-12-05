@@ -6,7 +6,6 @@ import { decrypt, isEncrypted } from '@pkg/shared/server';
 import { cloneDeep } from 'lodash-es';
 
 import { SERVICE_RUNTIME_CONFIG } from '~/app.config';
-import { env } from '~/env';
 import { transformNotificationSecrets } from '~/modules/system-config/notification/notification-config-secrets';
 import { SERVICE_SYSTEM_CONTEXT_REDIS_KEY } from '~/modules/system-config/system-config.constants';
 
@@ -20,17 +19,21 @@ export type SystemContextSnapshot = z.infer<typeof SystemContextSnapshotSchema>;
 @Injectable()
 export class SystemContext {
   private cached: { value: SystemContextSnapshot, expiresAt: number } | null = null;
+  private cacheGeneration = 0;
 
   constructor(private readonly kvStore: KvStore) {}
 
   invalidateCache(): void {
+    this.cacheGeneration++;
     this.cached = null;
   }
 
   async getConfig(): Promise<SystemContextSnapshot> {
     if (this.cached && this.cached.expiresAt > Date.now()) return this.cached.value;
+    const generation = this.cacheGeneration;
 
     const stored = await this.kvStore.get<unknown>(SERVICE_SYSTEM_CONTEXT_REDIS_KEY);
+    if (generation !== this.cacheGeneration) return this.getConfig();
     const result = SystemContextSnapshotSchema.safeParse(stored);
     if (!result.success) {
       throw new ApplicationError({ code: stored ? 'SYSTEM_CONFIG_INVALID' : 'SYSTEM_CONFIG_UNAVAILABLE', status: stored ? HttpStatus.BAD_GATEWAY : HttpStatus.SERVICE_UNAVAILABLE });
@@ -38,10 +41,10 @@ export class SystemContext {
     const value = cloneDeep(result.data);
     try {
       if (value.notification) {
-        transformNotificationSecrets(value.notification, (secret, key) => isEncrypted(secret) ? decrypt(secret, key) : secret);
-      }
-      if (value.oauth) {
-        decryptOAuthSecrets(value.oauth);
+        transformNotificationSecrets(value.notification, (secret, key) => {
+          if (!isEncrypted(secret)) throw storedSecretIsNotEncrypted();
+          return decrypt(secret, key);
+        });
       }
     }
     catch (error) {
@@ -60,12 +63,6 @@ export class SystemContext {
   }
 }
 
-function decryptOAuthSecrets(oauth: Record<string, unknown>): void {
-  for (const provider of Object.values(oauth)) {
-    if (!provider || typeof provider !== 'object' || Array.isArray(provider)) continue;
-    const config = provider as Record<string, unknown>;
-    if (typeof config.clientSecret === 'string' && isEncrypted(config.clientSecret)) {
-      config.clientSecret = decrypt(config.clientSecret, env.OAUTH_ENCRYPTION_KEY);
-    }
-  }
+function storedSecretIsNotEncrypted(): Error {
+  return new Error('Stored system configuration secret is not encrypted');
 }

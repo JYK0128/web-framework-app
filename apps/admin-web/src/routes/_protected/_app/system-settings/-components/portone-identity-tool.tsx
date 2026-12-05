@@ -1,4 +1,4 @@
-import { SectionCard } from '@pkg/web-core/ui';
+import { runAsyncAction, SectionCard } from '@pkg/web-core/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { CircleCheck, ExternalLink } from 'lucide-react';
 
@@ -43,7 +43,7 @@ export function PortoneIdentityTool() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => void navigate({ to: '/profile' })}
+            onClick={() => runAsyncAction(() => navigate({ to: '/profile' }))}
           >
             <ExternalLink className="mr-2 size-4" />
             내 프로필에서 본인인증

@@ -6,21 +6,27 @@
  * OpenAPI spec version: 1.0.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import type {
+  FaqChatRequest,
+  FaqsControllerChatV1200,
   FaqsControllerGetFaqV1200,
   FaqsControllerGetFaqsV1200,
   FaqsControllerGetFaqsV1Params
@@ -49,6 +55,70 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * @summary FAQ 자료에 근거한 AI 답변
+ */
+export const faqsControllerChatV1 = (
+    faqChatRequest: FaqChatRequest,
+ options?: SecondParameter<typeof axios>,signal?: AbortSignal
+) => {
+
+
+      return axios<FaqsControllerChatV1200>(
+      {url: `/api/v1/faqs/chat`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: faqChatRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getFaqsControllerChatV1MutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof faqsControllerChatV1>>, TError,{data: FaqChatRequest}, TContext>, request?: SecondParameter<typeof axios>}
+): UseMutationOptions<Awaited<ReturnType<typeof faqsControllerChatV1>>, TError,{data: FaqChatRequest}, TContext> => {
+
+const mutationKey = ['faqsControllerChatV1'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof faqsControllerChatV1>>, {data: FaqChatRequest}> = (props) => {
+          const {data} = props ?? {};
+
+          return  faqsControllerChatV1(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FaqsControllerChatV1MutationResult = NonNullable<Awaited<ReturnType<typeof faqsControllerChatV1>>>
+    export type FaqsControllerChatV1MutationBody = FaqChatRequest
+    export type FaqsControllerChatV1MutationError = unknown
+
+    /**
+ * @summary FAQ 자료에 근거한 AI 답변
+ */
+export const useFaqsControllerChatV1 = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof faqsControllerChatV1>>, TError,{data: FaqChatRequest}, TContext>, request?: SecondParameter<typeof axios>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof faqsControllerChatV1>>,
+        TError,
+        {data: FaqChatRequest},
+        TContext
+      > => {
+      return useMutation(getFaqsControllerChatV1MutationOptions(options), queryClient);
+    }
+    /**
  * @summary 공개 FAQ 목록 조회
  */
 export const faqsControllerGetFaqsV1 = (

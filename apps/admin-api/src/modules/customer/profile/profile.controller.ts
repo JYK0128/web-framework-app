@@ -18,7 +18,18 @@ import { UpdateCustomerMemoRequestDto } from '~/modules/customer/profile/update-
 import { UpdateCustomerMemoResponseDto } from '~/modules/customer/profile/update-customer-memo.response.dto';
 
 function maskCustomer(customer: CustomerItemDto): CustomerItemDto {
-  return CustomerItemDto.parse({ ...customer, name: maskName(customer.name), email: maskEmail(customer.email) });
+  return CustomerItemDto.parse({
+    id: customer.id,
+    name: maskName(customer.name),
+    email: maskEmail(customer.email),
+    image: customer.image,
+    emailVerified: customer.emailVerified,
+    banned: customer.banned,
+    createdAt: customer.createdAt,
+    updatedAt: customer.updatedAt,
+    roleCode: customer.roleCode,
+    roleLabel: customer.roleLabel,
+  });
 }
 
 @ApiTags('customers')
@@ -37,7 +48,14 @@ export class CustomerProfileController {
     for (const direction of query.direction) params.append('direction[]', direction);
     if (query.search) params.set('search', query.search);
     const result = await this.internalClient.fetch<GetCustomersResponseDto>(`/internal/customers?${params.toString()}`);
-    return GetCustomersResponseDto.parse({ ...result, items: result.items.map(maskCustomer) });
+    return GetCustomersResponseDto.parse({
+      items: result.items.map(maskCustomer),
+      page: result.page,
+      totalPages: result.totalPages,
+      hasNextPage: result.hasNextPage,
+      hasPrevPage: result.hasPrevPage,
+      totalCount: result.totalCount,
+    });
   }
 
   @ApiOperation({ summary: '고객 원본 목록 조회', operationId: 'CustomersController_listCustomerPii_v1' })
@@ -59,7 +77,7 @@ export class CustomerProfileController {
   async getCustomer(@Param('id') id: string): Promise<GetCustomerResponseDto> {
     const request = GetCustomerRequestDto.parse({ customerId: id }).validate();
     const customer = await this.internalClient.fetch<GetCustomerResponseDto>(`/internal/customers/${request.customerId}`);
-    return maskCustomer(customer);
+    return GetCustomerResponseDto.parse({ ...maskCustomer(customer), memo: customer.memo });
   }
 
   @ApiOperation({ summary: '고객 개인정보 원문 조회', operationId: 'CustomersController_getCustomerPii_v1' })
